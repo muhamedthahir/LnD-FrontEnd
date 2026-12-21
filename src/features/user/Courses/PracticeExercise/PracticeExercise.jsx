@@ -1,3 +1,4 @@
+import '../learner-journey.css';
 import safeHtml from '../../../../utils/safeHtml'
 import ResizeHandle from '../../../../design/ResizeHandle';
 import { PageContent, ActionButton, Toolbar } from "../../../../design/Primitives";
@@ -220,7 +221,7 @@ function PracticeExercise() {
               </svg>
               Previous
             </ActionButton>
-            <span className="question-counter">
+            <span className="question-counter" role="status">
               Question {currentQuestionIndex + 1} of {totalQuestions}
             </span>
             <ActionButton variant="secondary" className="nav-btn" onClick={handleNextQuestion} disabled={currentQuestionIndex === totalQuestions - 1}>
@@ -239,7 +240,7 @@ function PracticeExercise() {
           {}
           {currentQuestionType === 'programming' && currentQuestion && <div className="programming-question-layout">
               {}
-              <div className={`question-panel ${sidebarCollapsed ? 'collapsed' : ''}`} style={{
+              <section id="practice-problem" aria-label="Problem statement" className={`question-panel ${sidebarCollapsed ? 'collapsed' : ''}`} style={{
           width: sidebarCollapsed ? '0' : `${leftPanelWidth}%`
         }}>
                 {!sidebarCollapsed && <>
@@ -286,10 +287,9 @@ function PracticeExercise() {
                         </div>}
                     </div>
                   </>}
-              </div>
+              </section>
 
-              {}
-              <ActionButton variant="secondary" className="collapse-btn" onClick={() => setSidebarCollapsed(!sidebarCollapsed)} title={sidebarCollapsed ? 'Show question' : 'Hide question'}>
+              <ActionButton variant="secondary" className="collapse-btn" aria-controls="practice-problem" onClick={() => setSidebarCollapsed(!sidebarCollapsed)} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? 'Show question' : 'Hide question'}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <polyline points={sidebarCollapsed ? "9 18 15 12 9 6" : "15 18 9 12 15 6"} />
                 </svg>
@@ -388,7 +388,7 @@ function PracticeExercise() {
               const isSubmitted = submittedAnswers[currentQuestion.id];
               const isCorrect = isSubmitted && index === currentQuestion.correct_option_index;
               const isWrong = isSubmitted && isSelected && !isCorrect;
-              return <button key={index} className={`mcq-option ${isSelected ? 'selected' : ''} ${isCorrect ? 'correct' : ''} ${isWrong ? 'wrong' : ''}`} onClick={() => !isSubmitted && handleMcqSelect(currentQuestion.id, index)} disabled={!!isSubmitted}>
+              return <button key={index} className={`mcq-option ${isSelected ? 'selected' : ''} ${isCorrect ? 'correct' : ''} ${isWrong ? 'wrong' : ''}`} onClick={() => !isSubmitted && handleMcqSelect(currentQuestion.id, index)} aria-pressed={isSelected} disabled={!!isSubmitted}>
                         <span className="option-letter">{String.fromCharCode(65 + index)}</span>
                         <span className="option-text">{option}</span>
                         {isCorrect && <svg className="option-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -402,7 +402,7 @@ function PracticeExercise() {
             })}
                 </div>
 
-                {!submittedAnswers[currentQuestion.id] && selectedAnswers[currentQuestion.id] !== undefined && <ActionButton variant="primary" className="btn-submit-mcq" onClick={() => handleMcqSubmit(currentQuestion.id)}>
+                {!submittedAnswers[currentQuestion.id] && <ActionButton variant="primary" disabled={selectedAnswers[currentQuestion.id] === undefined} className="btn-submit-mcq" onClick={() => handleMcqSubmit(currentQuestion.id)}>
                     Submit Answer
                   </ActionButton>}
 

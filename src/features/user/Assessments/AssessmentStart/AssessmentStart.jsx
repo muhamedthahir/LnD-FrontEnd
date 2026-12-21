@@ -1,14 +1,17 @@
+import '../assessmentPresentation.css';
 import safeHtml from '../../../../utils/safeHtml'
 import { PageContent, ActionButton, Panel, LoadingState, EmptyState } from "../../../../design/Primitives";
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useApi } from '../../../../contexts/ApiContext';
 import { toast } from 'react-toastify';
 import { formatConfigDateTime } from "../../../../utils/apiFetch.js";
 function AssessmentStart() {
-  const {
-    mappingId
-  } = useParams();
+  const { mappingId } = useParams();
+  return <AssessmentStartDetails key={mappingId} mappingId={mappingId} />;
+}
+
+function AssessmentStartDetails({ mappingId }) {
   const navigate = useNavigate();
   const {
     apiBaseUrl,
@@ -20,34 +23,48 @@ function AssessmentStart() {
   const [accessCode, setAccessCode] = useState('');
   const [showAccessCodeInput, setShowAccessCodeInput] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const launch = useRef(null);
+  const redirectTimer = useRef(null);
   const getAuthHeader = () => ({
     'Content-Type': 'application/json',
     'Authorization': `Bearer ${accessToken || localStorage.getItem('accessToken')}`
   });
-  const fetchAssessmentDetails = useCallback(async () => {
+  const fetchAssessmentDetails = useCallback(async signal => {
     if (!apiBaseUrl || !mappingId) return;
     try {
       setLoading(true);
       const response = await fetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/start-info`, {
-        headers: getAuthHeader()
+        headers: getAuthHeader(),
+        signal
       });
       if (!response.ok) {
         throw new Error('Failed to fetch assessment details');
       }
       const data = await response.json();
+      if (signal.aborted) return;
       setAssessmentData(data);
       setShowAccessCodeInput(data.requires_access_code);
     } catch (error) {
+      if (signal.aborted) return;
       console.error('Error fetching assessment:', error);
       toast.error('Failed to load assessment details');
       navigate('/user/assessments');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [apiBaseUrl, mappingId, accessToken, navigate]);
   useEffect(() => {
-    fetchAssessmentDetails();
+    const controller = new AbortController();
+    fetchAssessmentDetails(controller.signal);
+    return () => controller.abort();
   }, [fetchAssessmentDetails]);
+  useEffect(() => () => {
+    launch.current?.abort();
+    clearTimeout(redirectTimer.current);
+  }, []);
+  const leaveAssessment = () => {
+    if (!launch.current) navigate('/user/assessments');
+  };
   const formatDuration = seconds => {
     if (!seconds) return '-';
     const hours = Math.floor(seconds / 3600);
@@ -58,6 +75,7 @@ function AssessmentStart() {
   const formatDateTime = formatConfigDateTime;
   const timingBlocked = assessmentData?.is_not_started_yet ? `This assessment opens at ${formatConfigDateTime(assessmentData.start_date_time)}.` : assessmentData?.is_expired ? `This assessment closed at ${formatConfigDateTime(assessmentData.end_date_time)}.` : null;
   const handleStartAssessment = async () => {
+    if (launch.current || timingBlocked) return;
     if (!agreed) {
       toast.warning('Please agree to the terms before starting');
       return;
@@ -66,13 +84,17 @@ function AssessmentStart() {
       toast.warning('Please enter the access code');
       return;
     }
+    const controller = new AbortController();
+    launch.current = controller;
+    let handedOff = false;
     try {
       setStarting(true);
       const response = await fetch(`${apiBaseUrl}/api/assessment/take/${mappingId}/start`, {
         method: 'POST',
+        signal: controller.signal,
         headers: getAuthHeader(),
         body: JSON.stringify({
-          access_code: accessCode || undefined
+          access_code: showAccessCodeInput ? accessCode : undefined
         })
       });
       if (!response.ok) {
@@ -80,6 +102,7 @@ function AssessmentStart() {
         throw new Error(data.error || data.message || 'Failed to start assessment');
       }
       const data = await response.json();
+      if (controller.signal.aborted) return;
       const screenWidth = window.screen.availWidth || window.screen.width;
       const screenHeight = window.screen.availHeight || window.screen.height;
       const windowFeatures = [`width=${screenWidth}`, `height=${screenHeight}`, 'top=0', 'left=0', 'menubar=no', 'toolbar=no', 'location=no', 'directories=no', 'status=no', 'personalbar=no', 'scrollbars=yes', 'resizable=no', 'copyhistory=no', 'popup=yes'].join(',');
@@ -90,11 +113,13 @@ function AssessmentStart() {
       if (assessmentWindow) {
         assessmentWindow.focus();
         toast.success('Assessment opened in secure window');
-        setTimeout(() => {
+        handedOff = true;
+        redirectTimer.current = setTimeout(() => {
           navigate('/user/assessments');
         }, 1500);
       } else {
         toast.warning('Popup was blocked by browser. Opening in current window...');
+        handedOff = true;
         navigate(`/user/assessments/${mappingId}/take`, {
           state: {
             attemptId: data.attempt_id
@@ -102,10 +127,14 @@ function AssessmentStart() {
         });
       }
     } catch (error) {
+      if (controller.signal.aborted) return;
       console.error('Error starting assessment:', error);
       toast.error(error.message || 'Failed to start assessment');
     } finally {
-      setStarting(false);
+      if (!handedOff && !controller.signal.aborted) {
+        launch.current = null;
+        setStarting(false);
+      }
     }
   };
   if (loading) {
@@ -114,7 +143,7 @@ function AssessmentStart() {
       </PageContent>;
   }
   if (!assessmentData) {
-    return <PageContent className="assessment-start-page" view="AssessmentStart" backAction={<ActionButton variant="secondary" onClick={() => navigate('/user/assessments')}>Back to Assessments</ActionButton>} title="Assessment Start">
+    return <PageContent className="assessment-start-page" view="AssessmentStart" backAction={<ActionButton variant="secondary" onClick={leaveAssessment} disabled={starting}>Back to Assessments</ActionButton>} title="Assessment Start">
         <EmptyState>
           <h3>Assessment not found</h3>
 
@@ -207,9 +236,9 @@ function AssessmentStart() {
     value: `${assessmentData.threshold_for_pass}${assessmentData.threshold_type && assessmentData.threshold_type !== 'PERCENTAGE' ? ' pts' : '%'}`,
     icon: <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
   }];
-  const subtitle = assessmentData.assessment_title && assessmentData.assessment_title !== assessmentData.display_name ? assessmentData.assessment_title : null;
+  const subtitle = assessmentData.display_name && assessmentData.assessment_title && assessmentData.assessment_title !== assessmentData.display_name ? assessmentData.assessment_title : null;
   const startHint = timingBlocked ? null : !agreed ? 'Tick the agreement above to enable the start button.' : null;
-  return <PageContent className="assessment-start-page" view="AssessmentStart" backAction={<ActionButton variant="quiet" className="as-back back-link" onClick={() => navigate('/user/assessments')}>
+  return <PageContent className="assessment-start-page" view="AssessmentStart" backAction={<ActionButton variant="quiet" className="as-back back-link" onClick={leaveAssessment} disabled={starting}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M19 12H5M12 19l-7-7 7-7" />
         </svg>
@@ -217,11 +246,7 @@ function AssessmentStart() {
       </ActionButton>} title={<>{assessmentData.display_name || assessmentData.assessment_title}</>}>
 
 
-      <header className="as-hero">
-        <span className="cz-eyebrow">Assessment</span>
-
-        {subtitle && <p>{subtitle}</p>}
-      </header>
+      {subtitle && <p className="as-subtitle">{subtitle}</p>}
 
       <ul className="as-stats" aria-label="Assessment summary">
         {stats.map(stat => <li key={stat.label} className="as-stat">
@@ -239,7 +264,7 @@ function AssessmentStart() {
         <div className="as-main">
           {assessmentData.instruction_page && <Panel className="as-section">
               <h2>Instructions</h2>
-              <div className="as-instructions" dangerouslySetInnerHTML={{
+              <div className="as-instructions" tabIndex={0} role="region" aria-label="Assessment instructions" dangerouslySetInnerHTML={{
             __html: safeHtml(assessmentData.instruction_page)
           }} />
             </Panel>}
@@ -272,7 +297,8 @@ function AssessmentStart() {
             </Panel>}
 
           <Panel className="as-section as-confirm">
-            <h2>Ready to begin?</h2>
+            <h2>Start your attempt</h2>
+            <p className="as-attempt-detail">Up to {assessmentData.max_attempts || 1} {(assessmentData.max_attempts || 1) === 1 ? 'attempt' : 'attempts'} allowed</p>
             {timingBlocked && <p className="as-blocked" role="status">{timingBlocked}</p>}
 
             {showAccessCodeInput && <div className="cz-field as-access-code">
@@ -291,7 +317,7 @@ function AssessmentStart() {
               <ActionButton variant="primary" onClick={handleStartAssessment} disabled={!agreed || starting || !!timingBlocked} loading={starting}>
                 {starting ? 'Starting...' : 'Start Assessment'}
               </ActionButton>
-              <ActionButton variant="secondary" onClick={() => navigate('/user/assessments')}>
+              <ActionButton variant="secondary" onClick={leaveAssessment} disabled={starting}>
                 Cancel
               </ActionButton>
             </div>

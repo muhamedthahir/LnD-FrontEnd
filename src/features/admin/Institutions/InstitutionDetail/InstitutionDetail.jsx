@@ -179,7 +179,11 @@ function InstitutionDetail() {
           </svg>
           Back
         </ActionButton>}>
-      <Toolbar className="cz-context-bar"><strong>{institution.name}</strong>{!isEditing && <ActionButton variant="primary" type="button" className="btn-primary institution-detail-edit-btn" onClick={() => setIsEditing(true)}>
+      <Toolbar className="cz-context-bar"><strong>{institution.name}</strong><div className="institution-detail-status-row">
+                <span className={`institution-status-badge ${institution.status === 'inactive' ? 'inactive' : 'active'}`}>
+                  {institution.status === 'inactive' ? 'Inactive' : 'Active'}
+                </span>
+              </div>{!isEditing && <ActionButton variant="primary" type="button" className="btn-primary institution-detail-edit-btn" onClick={() => setIsEditing(true)}>
             Edit
           </ActionButton>}</Toolbar>
 
@@ -257,12 +261,7 @@ function InstitutionDetail() {
             </div>
           </form> : <div className="create-form institution-detail-readonly">
             <Panel className="form-section">
-              <h2>Institution</h2>
-              <div className="institution-detail-status-row">
-                <span className={`institution-status-badge ${institution.status === 'inactive' ? 'inactive' : 'active'}`}>
-                  {institution.status === 'inactive' ? 'Inactive' : 'Active'}
-                </span>
-              </div>
+              <h2>Contact details</h2>
               <dl className="institution-detail-dl">
                 <dt>Created</dt>
                 <dd>{new Date(institution.created_at).toLocaleString()}</dd>

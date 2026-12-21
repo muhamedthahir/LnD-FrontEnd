@@ -1,16 +1,12 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit'
-import { API_ENDPOINTS } from '../constants/constants'
+import { API_ENDPOINTS } from '../constants/constants.js'
 
 export const fetchAdminDashboardStats = createAsyncThunk(
   'dashboard/fetchAdminStats',
-  async ({ apiBaseUrl, accessToken, forceRefresh = false }, { getState, rejectWithValue }) => {
-    const state = getState()
-    if (!forceRefresh && state.dashboard.statsLoaded) {
-      return { fromCache: true }
-    }
-
+  async ({ apiBaseUrl, accessToken }, { signal, rejectWithValue }) => {
     try {
       const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.DASHBOARD.ADMIN_STATS}`, {
+        signal,
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${accessToken || localStorage.getItem('accessToken')}`
@@ -25,8 +21,7 @@ export const fetchAdminDashboardStats = createAsyncThunk(
       return {
         courseStats: data.courseStats || { total: 0, published: 0, draft: 0, inProgress: 0 },
         adminStats: data.adminStats || { total: 0, published: 0, draft: 0 },
-        recentAdministrations: data.recentAdministrations || [],
-        fromCache: false
+        recentAdministrations: data.recentAdministrations || []
       }
     } catch (error) {
       return rejectWithValue(error.message)
@@ -64,6 +59,7 @@ const initialState = {
   administrationsLoaded: false,
   administrationsLastFetched: null,
 
+  requestId: null,
   statsLoading: false,
   statsLoaded: false,
   statsError: null,
@@ -103,30 +99,33 @@ const dashboardSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchAdminDashboardStats.pending, (state) => {
+      .addCase(fetchAdminDashboardStats.pending, (state, action) => {
+        state.requestId = action.meta.requestId
         state.statsLoading = true
         state.coursesLoading = true
         state.administrationsLoading = true
         state.statsError = null
       })
       .addCase(fetchAdminDashboardStats.fulfilled, (state, action) => {
+        if (state.requestId !== action.meta.requestId) return
+        state.requestId = null
         state.statsLoading = false
         state.coursesLoading = false
         state.administrationsLoading = false
 
-        if (!action.payload.fromCache) {
-          state.courseStats = action.payload.courseStats
-          state.adminStats = action.payload.adminStats
-          state.administrations = action.payload.recentAdministrations
-          state.coursesLastFetched = Date.now()
-          state.administrationsLastFetched = Date.now()
-        }
+        state.courseStats = action.payload.courseStats
+        state.adminStats = action.payload.adminStats
+        state.administrations = action.payload.recentAdministrations
+        state.coursesLastFetched = Date.now()
+        state.administrationsLastFetched = Date.now()
 
         state.statsLoaded = true
         state.coursesLoaded = true
         state.administrationsLoaded = true
       })
       .addCase(fetchAdminDashboardStats.rejected, (state, action) => {
+        if (state.requestId !== action.meta.requestId) return
+        state.requestId = null
         state.statsLoading = false
         state.coursesLoading = false
         state.administrationsLoading = false

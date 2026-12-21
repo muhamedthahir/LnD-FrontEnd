@@ -1,3 +1,4 @@
+import '../../courseDelivery.css';
 import { DialogLayer, DialogSurface } from "../../../../../design/Dialog";
 import { PageContent, ActionButton, Toolbar } from "../../../../../design/Primitives";
 import { createViewStyles } from "../../../../../design/viewStyles";
@@ -101,7 +102,7 @@ function ProgressReport() {
   };
   if (loading) {
     return <PageContent className={styles.progressReportPage} view="ProgressReport">
-        <div className={styles.loadingContainer}>
+        <div role="status" className={styles.loadingContainer}>
           <div className={styles.loadingSpinner}></div>
           <p>Loading progress report...</p>
         </div>
@@ -273,7 +274,7 @@ function ProgressReport() {
                   </div>
 
                   <div className={styles.topicProgress}>
-                    <div className={styles.progressBarWrapper}>
+                    <div className={styles.progressBarWrapper} role="progressbar" aria-label="Topic progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={topic.progress?.progress_percentage || 0}>
                       <div className={styles.progressBarFill} style={{
                   width: `${topic.progress?.progress_percentage || 0}%`,
                   backgroundColor: getProgressColor(topic.progress?.progress_percentage || 0)
@@ -326,7 +327,7 @@ function ProgressReport() {
                                   <span className={`${styles.statusBadge} ${styles.statusBadgeTiny} ${getStatusClass(segment.progress?.status)}`}>
                                     {segment.progress?.status || 'Not Started'}
                                   </span>
-                                  <div className={`${styles.progressBarWrapper} ${styles.progressBarWrapperSmall}`}>
+                                  <div className={`${styles.progressBarWrapper} ${styles.progressBarWrapperSmall}`} role="progressbar" aria-label="Segment progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={segment.progress?.progress_percentage || 0}>
                                     <div className={styles.progressBarFill} style={{
                           width: `${segment.progress?.progress_percentage || 0}%`,
                           backgroundColor: getProgressColor(segment.progress?.progress_percentage || 0)

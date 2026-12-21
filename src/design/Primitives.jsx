@@ -50,8 +50,21 @@ export function FieldGroup({ className, children, ...props }) {
     return item
   })}</div></FieldContext.Provider>
 }
-export function DataTable({ className, children, variant, stickyActions = false, ...props }) {
-  return <div className="cz-table-scroll" role="region" aria-label={props['aria-label'] || 'Data table'} tabIndex={0}><table data-sticky-actions={stickyActions || undefined} className={join('cz-table', className)} {...props}>{children}</table></div>
+// Only simple, single-header directories opt in. Keep one set of interactive controls.
+function directoryRows(children) {
+  const sections = Children.toArray(children)
+  const head = sections.find(section => section.type === 'thead')
+  const labels = Children.toArray(head?.props.children?.props.children).map(cell => cell.props.children)
+  if (!labels.length || labels.some(label => typeof label !== 'string')) return children
+  return sections.map(section => section.type !== 'tbody' ? section : cloneElement(section, {},
+    Children.map(section.props.children, row => {
+      if (row?.type !== 'tr') return row
+      return cloneElement(row, {}, Children.map(row.props.children, (cell, index) =>
+        cell?.type === 'td' ? cloneElement(cell, { 'data-column': labels[index] }) : cell))
+    })))
+}
+export function DataTable({ className, children, variant, mobileCards = false, stickyActions = false, ...props }) {
+  return <div className="cz-table-scroll" role="region" aria-label={props['aria-label'] || 'Data table'} tabIndex={0}><table data-sticky-actions={stickyActions || undefined} className={join('cz-table', mobileCards && 'cz-directory', className)} {...props}>{mobileCards ? directoryRows(children) : children}</table></div>
 }
 export function EmptyState({ className, children, ...props }) {
   return <div className={join('cz-empty', className)} {...props}><span className="cz-empty-mark" aria-hidden="true">○</span>{children}</div>

@@ -1,3 +1,4 @@
+import '../courseDelivery.css';
 import { FieldGroup, PageContent, Toolbar } from "../../../../design/Primitives";
 import { DialogLayer, DialogSurface } from "../../../../design/Dialog";
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -315,7 +316,7 @@ function CoursesManagement() {
                   <select className="filter-select" value={selectedStatus} onChange={e => setSelectedStatus(e.target.value)}>
                     <option value="all">All</option>
                     <option value="published">Published</option>
-                    <option value="draft">Drafted</option>
+                    <option value="draft">Draft</option>
                   </select>
                 </FieldGroup>
                 <Button variant="secondary" onClick={handleClearFilters} title="Clear Filters">
@@ -331,7 +332,7 @@ function CoursesManagement() {
 
 
 
-      {loading ? <div className="loading">Loading courses...</div> : courses.length === 0 && !search && !selectedCategory && selectedStatus === 'all' ? <div className="empty-state">
+      {loading ? <div role="status" className="loading">Loading courses...</div> : courses.length === 0 && !search && !selectedCategory && selectedStatus === 'all' ? <div className="empty-state">
           <div className="empty-state-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
@@ -343,6 +344,9 @@ function CoursesManagement() {
           </div>
           <h3>No Courses Found</h3>
           <p>Get started by creating your first course to manage and publish.</p>
+        </div> : filteredCourses.length === 0 ? <div className="empty-state">
+          <h3>No matching courses</h3><p>Try a different search or filter.</p>
+          <Button variant="secondary" onClick={handleClearFilters}>Clear filters</Button>
         </div> : <>
           <div className="courses-grid">
 

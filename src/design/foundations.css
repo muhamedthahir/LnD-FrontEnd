@@ -82,3 +82,21 @@ button.group-item,button.suggestion-item,button.summary-item { width: 100%; text
 .cz-page-back { flex:0 0 auto; margin-inline-start:auto; max-width:55%; }
 .cz-page-back > .cz-button { margin:0; position:static; width:auto; max-width:100%; }
 .cz-page-back .user-detail-back-nav__inner { display:inline-flex; align-items:center; gap:.5rem; }
+
+.cz-directory .actions-cell > button + button { margin-inline-start:.5rem; }
+.cz-directory .actions-cell > button { vertical-align:middle; }
+@media (max-width: 760px) {
+  .cz-table-scroll:has(.cz-directory) { background:transparent; border:none; overflow:visible; }
+  .cz-table.cz-directory, .cz-directory tbody { display:block; min-width:0; width:100%; }
+  .cz-directory thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+  .cz-directory tbody tr { display:grid; grid-template-columns:minmax(0,1fr); padding:1rem; background:var(--bg-card); border:1px solid var(--border-color); border-radius:.75rem; margin-bottom:.75rem; }
+  .cz-directory tbody tr:hover { background:var(--bg-card); }
+  .cz-table.cz-directory tbody tr td[data-column] { display:block; padding:.25rem 0; border:0; position:static; width:auto; min-width:0; max-width:none; white-space:normal; text-align:left; overflow-wrap:anywhere; }
+  .cz-directory td[data-column]::before { content:attr(data-column); display:inline-block; min-width:34%; padding-right:.65rem; color:var(--text-secondary); font-size:.8125rem; font-weight:500; }
+  .cz-table.cz-directory tbody tr td:is([data-column=Name],[data-column=Group],[data-column=Assessment]) { order:-1; font-size:1rem; font-weight:650; padding-bottom:.6rem; }
+  .cz-directory td:is([data-column=Name],[data-column=Group],[data-column=Assessment],[data-column=Actions])::before { display:none; }
+  .cz-table.cz-directory tbody tr td[data-column=Actions] { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin-top:.6rem; padding-top:.75rem; border-top:1px solid var(--border-color); background:transparent; }
+  .cz-directory .actions-cell > button + button { margin-inline-start:0; }
+  .cz-directory tbody td[data-column=Actions] button { min-height:2.75rem; min-width:2.75rem; }
+  .cz-table.cz-directory tbody tr td[data-column]:empty { display:none; }
+}

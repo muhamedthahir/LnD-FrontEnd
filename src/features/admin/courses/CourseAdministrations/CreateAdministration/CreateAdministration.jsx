@@ -1,3 +1,5 @@
+import '../../courseDelivery.css';
+import useOwnInstitution from '../../../useOwnInstitution';
 import { ActionButton, Panel, FieldGroup, FieldRow, PageContent, Toolbar } from "../../../../../design/Primitives";
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -5,6 +7,7 @@ import { toast } from 'react-toastify';
 import { useApi } from '../../../../../contexts/ApiContext';
 import { API_ENDPOINTS, SUCCESS_MESSAGES, ERROR_MESSAGES } from "../../../../../constants/constants.js";
 function CreateAdministration() {
+  const ownInstitution = useOwnInstitution();
   const navigate = useNavigate();
   const {
     apiBaseUrl,
@@ -21,7 +24,7 @@ function CreateAdministration() {
     courseId: '',
     startTime: '',
     endTime: '',
-    college: '',
+    college: ownInstitution ?? '',
     candidateType: 'group',
     groupDegree: '',
     groupDepartment: '',
@@ -272,7 +275,12 @@ function CreateAdministration() {
           </svg>
           Back
         </ActionButton>}>
-      <Toolbar className="cz-context-bar"><span className="cz-step-label">Step {formPage} of 2</span></Toolbar>
+      <Toolbar className="cz-context-bar"><span className="cz-step-label" role="status">Step {formPage} of 2 · {formPage === 1 ? 'Administration details' : 'Invite candidates'}</span>
+        {formPage === 2 && <dl className="delivery-roster-scope">
+          <div><dt>Course</dt><dd>{courses.find(course => String(course.id) === String(formData.courseId))?.name}</dd></div>
+          <div><dt>Institution</dt><dd>{ownInstitution ?? formData.college}</dd></div>
+        </dl>}
+      </Toolbar>
 
       <div className="create-page-content">
         {formPage === 1 ? <form className="create-form">
@@ -290,13 +298,13 @@ function CreateAdministration() {
 
               <FieldGroup className="form-group">
                 <label>College Name <span className="required">*</span></label>
-                <select value={formData.college} onChange={e => setFormData({
+                {ownInstitution !== null ? <input aria-label="Institution" readOnly value={ownInstitution} /> : <select value={formData.college} onChange={e => setFormData({
               ...formData,
               college: e.target.value
             })} className={errors.college ? 'error' : ''}>
                   <option value="">Select College</option>
                   {colleges.map(college => <option key={college} value={college}>{college}</option>)}
-                </select>
+                </select>}
                 {errors.college && <div className="error-text">{errors.college}</div>}
               </FieldGroup>
 
@@ -508,7 +516,10 @@ function CreateAdministration() {
                 </>}
             </Panel>
 
-            <div className="form-actions">
+            <div className="form-actions delivery-invite-actions">
+              <span className="delivery-selection" role="status">
+                {formData.candidateType === 'group' ? `Groups selected: ${formData.selectedGroups.length}` : `Users selected: ${formData.individualUsers.length}`}
+              </span>
               <ActionButton variant="secondary" type="button" className="btn-secondary" onClick={() => setFormPage(1)}>
                 Back
               </ActionButton>

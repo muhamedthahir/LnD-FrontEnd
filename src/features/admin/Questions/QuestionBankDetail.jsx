@@ -1,7 +1,8 @@
+import './questionWorkspace.css';
 import safeHtml from '../../../utils/safeHtml'
 import { PageContent, ActionButton, Panel, Toolbar } from "../../../design/Primitives";
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useApi } from '../../../contexts/ApiContext';
 import { API_ENDPOINTS } from "../../../constants/constants.js";
@@ -152,9 +153,6 @@ function QuestionBankDetail() {
         return '';
     }
   };
-  const handleQuestionRowClick = question => {
-    navigate(`/admin/questions/list/${question.id}`);
-  };
   if (pageLoading) {
     return <PageContent className="question-form-page" view="QuestionBankDetail">
         <div className="loading-state">Loading question bank...</div>
@@ -165,47 +163,28 @@ function QuestionBankDetail() {
         <div className="empty-state">Question bank not found</div>
       </PageContent>;
   }
-  return <PageContent className="question-form-page questions-page" view="QuestionBankDetail" backAction={<ActionButton variant="secondary" type="button" className="btn-secondary back-btn" onClick={() => navigate('/admin/questions/banks')}>
+  return <PageContent className="question-form-page questions-page" view="QuestionBankDetail" title={questionBank.name} backAction={<ActionButton variant="secondary" type="button" className="btn-secondary back-btn" onClick={() => navigate('/admin/questions/banks')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="15 18 9 12 15 6" />
             </svg>
-            Back
+            Back to Question Banks
           </ActionButton>}>
-      <Toolbar className="cz-context-bar"><div><strong>{questionBank.name}</strong><div className="page-meta"><span className={`status-badge ${getStatusBadgeClass(questionBank.status_name)}`}>{questionBank.status_name}</span>{questionBank.institution_name && <span className="meta-item">
+      <Toolbar className="cz-context-bar"><div className="question-record-meta"><div className="page-meta"><span className={`status-badge ${getStatusBadgeClass(questionBank.status_name)}`}>{questionBank.status_name}</span>{questionBank.institution_name && <span className="meta-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M3 21h18v-2H3v2z" />
                   <path d="M5 21V8l7-4 7 4v13" />
                 </svg>
                 {questionBank.institution_name}
               </span>}<span className="meta-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>{questionsTotal} Questions
-            </span></div></div><ActionButton variant="primary" type="button" className="btn-primary" onClick={() => navigate(`/admin/questions/banks/${id}/edit`)}>
+            </span></div></div><ActionButton variant="secondary" type="button" className="btn-secondary" onClick={() => navigate(`/admin/questions/banks/${id}/edit`)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
           </svg>
-          Edit
+          Edit Bank
         </ActionButton></Toolbar>
 
-      {questionBank.description && <Panel className="detail-card">
-          <h2>Description</h2>
-          <div className="description-content" dangerouslySetInnerHTML={{
-        __html: safeHtml(questionBank.description)
-      }} />
-        </Panel>}
-
-      {questionBank.tags && questionBank.tags.length > 0 && <Panel className="detail-card">
-          <h2>Tags</h2>
-          <div className="tags-list">
-            {questionBank.tags.map(tag => <span key={tag.id} className="tag-badge" style={{
-          backgroundColor: `${tag.color}20`,
-          color: tag.color,
-          borderColor: tag.color
-        }}>
-                {tag.name}
-              </span>)}
-          </div>
-        </Panel>}
-
+      <div className="question-bank-layout">
       <Panel className="detail-card">
         <div className="card-header">
           <h2>Questions ({questionsTotal})</h2>
@@ -218,15 +197,15 @@ function QuestionBankDetail() {
           </ActionButton>
         </div>
 
-        <div className="table-container">
+        <div className="table-container" aria-busy={questionsLoading}>
           {questionsLoading ? <div className="loading-state">Loading questions...</div> : questions.length === 0 ? <div className="empty-state small">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="12" cy="12" r="10" />
                 <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
                 <line x1="12" y1="17" x2="12.01" y2="17" />
               </svg>
-              <p>No questions in this bank yet</p>
-            </div> : <Table aria-label="Question Bank Detail" stickyActions>
+              <p>No questions in this bank yet. Add a question to begin building the bank.</p>
+            </div> : <Table mobileCards aria-label="Question Bank Detail" stickyActions>
               <thead>
                 <tr>
                   <th>Code</th>
@@ -241,9 +220,7 @@ function QuestionBankDetail() {
               <tbody>
                 {questions.map(question => <tr key={question.id}>
                     <td className="code-cell">{question.code}</td>
-                    <td className="name-cell clickable" onClick={() => handleQuestionRowClick(question)}>
-                      {question.name}
-                    </td>
+                    <td className="name-cell"><Link className="question-name-link" to={`/admin/questions/list/${question.id}`}>{question.name}</Link></td>
                     <td>
                       <span className={`type-badge ${getTypeBadgeClass(question.question_type_name)}`}>
                         {question.question_type_name}
@@ -264,7 +241,7 @@ function QuestionBankDetail() {
                       <ActionButton variant="secondary" type="button" className="action-btn view" onClick={e => {
                   e.stopPropagation();
                   navigate(`/admin/questions/list/${question.id}`);
-                }} title="View">
+                }} aria-label={`View ${question.name}`} title="View">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                           <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                           <circle cx="12" cy="12" r="3" />
@@ -273,7 +250,7 @@ function QuestionBankDetail() {
                       <ActionButton variant="secondary" type="button" className="action-btn edit" onClick={e => {
                   e.stopPropagation();
                   navigate(`/admin/questions/list/${question.id}/edit`);
-                }} title="Edit">
+                }} aria-label={`Edit ${question.name}`} title="Edit">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                           <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                           <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
@@ -286,9 +263,32 @@ function QuestionBankDetail() {
         </div>
 
         {!questionsLoading && questionsTotal > 0 && <div className="pagination-wrapper">
-            <Pagination currentPage={questionsPage} pageSize={pageSize} totalCount={questionsTotal} itemName="questions" onPageChange={setQuestionsPage} onPageSizeChange={setPageSize} />
+            <Pagination currentPage={questionsPage} pageSize={pageSize} totalCount={questionsTotal} itemName="questions" onPageChange={setQuestionsPage} onPageSizeChange={size => { setPageSize(size); setQuestionsPage(1); }} />
           </div>}
       </Panel>
+        {(questionBank.description || questionBank.tags?.length > 0) && <aside className="question-bank-context" aria-label="Bank details">
+      {questionBank.description && <Panel className="detail-card">
+          <h2>Description</h2>
+          <div className="description-content" dangerouslySetInnerHTML={{
+        __html: safeHtml(questionBank.description)
+      }} />
+        </Panel>}
+
+      {questionBank.tags && questionBank.tags.length > 0 && <Panel className="detail-card">
+          <h2>Tags</h2>
+          <div className="tags-list">
+            {questionBank.tags.map(tag => <span key={tag.id} className="tag-badge" style={{
+          backgroundColor: `${tag.color}20`,
+          color: tag.color,
+          borderColor: tag.color
+        }}>
+                {tag.name}
+              </span>)}
+          </div>
+        </Panel>}
+
+        </aside>}
+      </div>
     </PageContent>;
 }
 export default QuestionBankDetail;

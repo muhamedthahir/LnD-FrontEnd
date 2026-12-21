@@ -1,3 +1,4 @@
+import '../../courseDelivery.css';
 import { PageContent, ActionButton, FieldGroup, Toolbar } from "../../../../../design/Primitives";
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
@@ -428,7 +429,7 @@ function CourseEdit() {
             <path d="M19 12H5M12 19l-7-7 7-7" />
           </svg>
         </ActionButton>}>
-      <Toolbar className="cz-context-bar"><div className="header-content"><strong>{course?.name || 'Course'}</strong><div className="header-actions">{isPublished && !editMode ? canEditPublishedCourse ? <Button variant="primary" onClick={() => setEditMode(true)} title="Edit course to make changes, then save to update">
+      <Toolbar className="cz-context-bar"><div className="header-content"><div className="delivery-record"><strong>{course?.name || 'Course'}</strong><span className="delivery-status">{isPublished ? 'Published' : 'Draft'}</span></div><div className="header-actions">{isPublished && !editMode ? canEditPublishedCourse ? <Button variant="primary" onClick={() => setEditMode(true)} title="Edit course to make changes, then save to update">
                   Edit Course
                 </Button> : <Button variant="primary" disabled title="Only primary admins can edit published courses">
                   Edit Course
@@ -449,13 +450,13 @@ function CourseEdit() {
               </>}</div></div></Toolbar>
 
       <div className="course-edit-tabs">
-        <button className={`tab ${activeTab === 'sections' ? 'active' : ''}`} onClick={() => setActiveTab('sections')}>
+        <button type="button" aria-pressed={activeTab === 'sections'} className={`tab ${activeTab === 'sections' ? 'active' : ''}`} onClick={() => setActiveTab('sections')}>
           Section Details
         </button>
-        <button className={`tab ${activeTab === 'details' ? 'active' : ''}`} onClick={() => setActiveTab('details')}>
+        <button type="button" aria-pressed={activeTab === 'details'} className={`tab ${activeTab === 'details' ? 'active' : ''}`} onClick={() => setActiveTab('details')}>
           Course Details
         </button>
-        <button className={`tab ${activeTab === 'settings' ? 'active' : ''}`} onClick={() => setActiveTab('settings')}>
+        <button type="button" aria-pressed={activeTab === 'settings'} className={`tab ${activeTab === 'settings' ? 'active' : ''}`} onClick={() => setActiveTab('settings')}>
           Settings
         </button>
       </div>
@@ -540,7 +541,7 @@ function CourseEdit() {
                       {expandedSections[section.id] && <div className="section-content">
                           {}
                           <div className="content-type-tabs">
-                            <button className={`content-tab ${(sectionContentTabs[section.id] || 'lessons') === 'lessons' ? 'active' : ''}`} onClick={() => handleSectionContentTabChange(section.id, 'lessons')}>
+                            <button type="button" aria-pressed={(sectionContentTabs[section.id] || 'lessons') === 'lessons'} className={`content-tab ${(sectionContentTabs[section.id] || 'lessons') === 'lessons' ? 'active' : ''}`} onClick={() => handleSectionContentTabChange(section.id, 'lessons')}>
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                 <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
                                 <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
@@ -548,7 +549,7 @@ function CourseEdit() {
                               Lessons
                               <span className="tab-count">{sectionLessons[section.id]?.length || 0}</span>
                             </button>
-                            <button className={`content-tab ${sectionContentTabs[section.id] === 'practice' ? 'active' : ''}`} onClick={() => handleSectionContentTabChange(section.id, 'practice')}>
+                            <button type="button" aria-pressed={sectionContentTabs[section.id] === 'practice'} className={`content-tab ${sectionContentTabs[section.id] === 'practice' ? 'active' : ''}`} onClick={() => handleSectionContentTabChange(section.id, 'practice')}>
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                 <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
                                 <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
@@ -557,7 +558,7 @@ function CourseEdit() {
                               Practice
                               <span className="tab-count">{sectionPracticeSegments[section.id]?.length || 0}</span>
                             </button>
-                            <button className={`content-tab ${sectionContentTabs[section.id] === 'assessment' ? 'active' : ''}`} onClick={() => handleSectionContentTabChange(section.id, 'assessment')}>
+                            <button type="button" aria-pressed={sectionContentTabs[section.id] === 'assessment'} className={`content-tab ${sectionContentTabs[section.id] === 'assessment' ? 'active' : ''}`} onClick={() => handleSectionContentTabChange(section.id, 'assessment')}>
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                 <path d="M9 11l3 3L22 4" />
                                 <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />

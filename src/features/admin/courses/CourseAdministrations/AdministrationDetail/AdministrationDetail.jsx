@@ -1,3 +1,4 @@
+import '../../courseDelivery.css';
 import { PageContent, ActionButton, Panel, FieldGroup, FieldRow } from "../../../../../design/Primitives";
 import { DialogLayer, DialogSurface } from "../../../../../design/Dialog";
 import { useState, useEffect, useMemo } from 'react';
@@ -686,7 +687,7 @@ function AdministrationDetail() {
   };
   if (loading) {
     return <PageContent className="administration-detail-page" view="AdministrationDetail">
-        <div className="loading">Loading administration details...</div>
+        <div role="status" className="loading">Loading administration details...</div>
       </PageContent>;
   }
   return <PageContent className="administration-detail-page" view="AdministrationDetail" backAction={<ActionButton variant="secondary" className="btn-back" onClick={() => navigate('/admin/courses/administrations')}>
@@ -696,7 +697,10 @@ function AdministrationDetail() {
           Back to Administrations
         </ActionButton>}>
       <div className="detail-header">
-
+        {administration && <div className="delivery-record">
+          <strong>{administration.administration_name}</strong>
+          {getStatusBadge(administration.status)}
+        </div>}
         <div className="header-actions">
           {!isEditing ? <>
               <Button variant="primary" onClick={() => setIsEditing(true)}>
@@ -730,7 +734,7 @@ function AdministrationDetail() {
       </div>
 
       {}
-      <nav className="administration-tabs" role="group">
+      <nav className="administration-tabs" aria-label="Administration sections">
         <button type="button" aria-pressed={activeTab === 'details'} className={`tab-item ${activeTab === 'details' ? 'active' : ''}`} onClick={() => setActiveTab('details')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -767,7 +771,6 @@ function AdministrationDetail() {
         <Panel className="detail-card">
           <div className="card-header">
             <h2>Administration Details</h2>
-            {administration && getStatusBadge(administration.status)}
           </div>
 
           <div className="detail-grid">
@@ -1023,7 +1026,7 @@ function AdministrationDetail() {
               </div>
             </div>
 
-            {progressUpdateResult && <div className={`progress-update-result ${progressUpdateResult.success ? 'success' : 'error'}`}>
+            {progressUpdateResult && <div role="status" className={`progress-update-result ${progressUpdateResult.success ? 'success' : 'error'}`}>
                 {progressUpdateResult.success ? <p>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <polyline points="20 6 9 17 4 12"></polyline>
@@ -1041,11 +1044,11 @@ function AdministrationDetail() {
                 <ActionButton variant="secondary" className="dismiss-result" onClick={() => setProgressUpdateResult(null)}>×</ActionButton>
               </div>}
 
-            {loadingEnrolledUsers ? <div className="loading-section">Loading enrolled users...</div> : enrolledUsers.length === 0 ? <div className="empty-enrolled">
+            {loadingEnrolledUsers ? <div role="status" className="loading-section">Loading enrolled users...</div> : enrolledUsers.length === 0 ? <div className="empty-enrolled">
                 <p>No users enrolled in this administration yet.</p>
               </div> : <>
               <div className="enrolled-table-wrapper">
-                <Table aria-label="Administration Detail" stickyActions>
+                <Table mobileCards aria-label="Administration Detail" stickyActions>
                   <thead>
                     <tr>
                       <th>User Name</th>
@@ -1067,7 +1070,7 @@ function AdministrationDetail() {
                         <td>{user.user_email}</td>
                         <td>
                           <div className="progress-cell">
-                            <div className="progress-bar-container">
+                            <div className="progress-bar-container" role="progressbar" aria-label="Course progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={user.progress_percentage || 0}>
                               <div className="progress-bar-fill" style={{
                           width: `${user.progress_percentage || 0}%`,
                           backgroundColor: getProgressColor(user.progress_percentage || 0)

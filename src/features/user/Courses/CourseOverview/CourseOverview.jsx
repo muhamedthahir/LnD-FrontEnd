@@ -1,3 +1,4 @@
+import '../learner-journey.css';
 import { PageContent, ActionButton, Panel } from "../../../../design/Primitives";
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
@@ -325,8 +326,12 @@ function CourseOverview() {
                 {course.competency_level.charAt(0).toUpperCase() + course.competency_level.slice(1)}
               </span>}
           </div>
-          <div className="course-title-row">
-
+          {course.short_description && <p className="course-description">{course.short_description}</p>}
+          <div className="course-lead-action">
+            <div className="course-lead-progress">
+              <span>{courseProgress?.progress_percentage || 0}% complete</span>
+              <progress aria-label="Course progress" value={courseProgress?.progress_percentage || 0} max={100} />
+            </div>
             <ActionButton variant="primary" className={`btn-start-course ${hasStarted ? 'resume' : ''}`} onClick={handleStartCourse}>
               {hasStarted ? <>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -342,21 +347,6 @@ function CourseOverview() {
             </ActionButton>
           </div>
 
-          {}
-          {(courseProgress?.progress_percentage > 0 || hasStarted) && <div className={`course-progress-badge ${courseProgress?.progress_percentage >= 100 ? 'completed' : 'in-progress'}`}>
-              {courseProgress?.progress_percentage >= 100 ? <>
-                  <svg className="badge-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <span className="badge-text">Course Completed</span>
-                </> : <>
-                  <span className="badge-percent">{courseProgress?.progress_percentage || 0}%</span>
-                  <span className="badge-text">Completed</span>
-                </>}
-            </div>}
-          {course.short_description && <p className="course-description">{course.short_description}</p>}
-
-          {}
           <div className="course-stats">
             <div className="stat-item">
               <div className="stat-icon lessons-icon">
@@ -402,20 +392,9 @@ function CourseOverview() {
         </div>
       </Panel>
 
-      {course.course_outcomes && <div className="course-section">
-          <h2>Course Outcomes</h2>
-          <div className="course-outcomes">
-            {course.course_outcomes.split('\n').filter(line => line.trim()).map((outcome, index) => <div key={index} className="outcome-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-                <span>{outcome.trim()}</span>
-              </div>)}
-          </div>
-        </div>}
-
+      <div className="course-outline-layout">
       <div className="course-section">
-        <h2>Course Content</h2>
+        <h2>Curriculum</h2>
         {sections.length === 0 ? <div className="empty-content">
             <p>No content available for this course yet.</p>
           </div> : <div className="sections-list">
@@ -434,7 +413,7 @@ function CourseOverview() {
           });
           const totalItems = regularLessons.length + practiceSegments.length + assessments.length;
           return <div key={section.id} className={`section-item ${topicProgress?.progress_status ? getStatusClass(topicProgress.progress_status) : ''}`}>
-                  <ActionButton variant="secondary" className="section-header" onClick={() => toggleSection(section.id)}>
+                  <ActionButton variant="secondary" className="section-header" aria-expanded={isExpanded} onClick={() => toggleSection(section.id)}>
                     <div className="section-header-left">
                       <span className={`section-number ${topicProgress?.progress_status === 'completed' ? 'completed' : ''}`}>
                         {topicProgress?.progress_status === 'completed' ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -563,6 +542,19 @@ function CourseOverview() {
                 </div>;
         })}
           </div>}
+      </div>
+      {course.course_outcomes && <Panel className="course-section course-outcomes-panel">
+          <h2>Course Outcomes</h2>
+          <div className="course-outcomes">
+            {course.course_outcomes.split('\n').filter(line => line.trim()).map((outcome, index) => <div key={index} className="outcome-item">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <span>{outcome.trim()}</span>
+              </div>)}
+          </div>
+        </Panel>}
+
       </div>
     </PageContent>;
 }

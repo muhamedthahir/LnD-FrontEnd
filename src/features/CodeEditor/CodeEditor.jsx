@@ -1,8 +1,9 @@
+import './codingWorkspace.css';
 import ResizeHandle from '../../design/ResizeHandle';
-import { ActionButton, PageContent } from "../../design/Primitives";
+import { ActionButton, PageContent, Toolbar } from "../../design/Primitives";
 import { createViewStyles } from "../../design/viewStyles";
 const styles = createViewStyles("CodeEditor");
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useId } from 'react';
 import Editor from '../../design/CodeSurface';
 import { useApi } from '../../contexts/ApiContext';
 import { CODE_SNIPPETS, LANGUAGE_KEY_MAP } from "../../constants/constants.js";
@@ -168,9 +169,9 @@ function CodeEditor({
       let selectedCode = '';
       const sessionDraft = assessmentMappingId ? loadAssessmentDraft(assessmentMappingId, questionId) : null;
       const parentDraft = typeof initialCode === 'string' && initialCode.trim() ? initialCode : '';
-      const draftCode = sessionDraft?.code?.trim() ? sessionDraft.code : parentDraft;
+      const draftCode = sessionDraft?.code ?? parentDraft;
       const draftLanguage = sessionDraft?.language || initialLanguage || '';
-      if (draftCode) {
+      if (sessionDraft || draftCode || (assessmentMode && initialLanguage && initialCode === '')) {
         selectedCode = draftCode;
         if (draftLanguage) {
           const langObj = languages.find(l => l.key === draftLanguage || LANGUAGE_KEY_MAP[l.name] === draftLanguage || l.name.toLowerCase() === draftLanguage.toLowerCase());
@@ -187,7 +188,7 @@ function CodeEditor({
       if (!selectedLanguage && languages.length > 0) {
         const firstLang = languages[0];
         selectedLanguage = firstLang.key || LANGUAGE_KEY_MAP[firstLang.name] || 'javascript';
-        if (!selectedCode) {
+        if (!sessionDraft && !selectedCode) {
           const template = codeTemplates.find(t => t.language_id === firstLang.id || LANGUAGE_KEY_MAP[t.language_name] === selectedLanguage);
           if (template && template.template_code) {
             selectedCode = template.template_code;
@@ -604,28 +605,31 @@ function CodeEditor({
       hour12: true
     });
   };
+  const inputId = useId();
   const hasAnyTestCases = testCases.length > 0;
   return <PageContent className={styles.codeEditorContainer} ref={containerRef} view="CodeEditor">
       {}
-      <div className={styles.codeSection} style={{
+      <section className={styles.codeSection} aria-label="Editor workspace" style={{
       height: `${editorHeight}%`
     }}>
-        <div className={styles.codeHeader}>
-          <div className={styles.languageSelector}>
-            <select aria-label="Programming language" value={language} onChange={e => handleLanguageChange(e.target.value)} disabled={busy}>
+        <Toolbar className={styles.codeHeader} aria-label="Editor settings">
+          <label className={styles.languageSelector}>
+            <span>Language</span>
+            <select value={language} onChange={e => handleLanguageChange(e.target.value)} disabled={busy}>
               {languages.map(lang => <option key={lang.id || lang.key} value={lang.key || LANGUAGE_KEY_MAP[lang.name]}>
                   {lang.name}
                 </option>)}
             </select>
-          </div>
+          </label>
           <div className={styles.editorPreferences}>
             <label>Text size<select aria-label="Editor text size" value={fontSize} onChange={e => setFontSize(Number(e.target.value))}>{[13,15,17,19].map(size => <option key={size} value={size}>{size}px</option>)}</select></label>
             <button type="button" aria-pressed={wordWrap} onClick={() => setWordWrap(value => !value)}>Wrap lines</button>
           </div>
 
-        </div>
+        </Toolbar>
         <div className={styles.codeArea}>
           <Editor height="100%" language={language === 'cpp' ? 'cpp' : language} value={code} onChange={handleEditorChange} onMount={handleEditorDidMount} options={{
+          ariaLabel: "Code editor",
           minimap: {
             enabled: false
           },
@@ -651,9 +655,8 @@ function CodeEditor({
                 <span>Loading Editor...</span>
               </div>} />
         </div>
-      </div>
+      </section>
 
-      {}
       <ResizeHandle containerRef={containerRef} value={editorHeight} onChange={setEditorHeight} min={28} max={72} orientation="horizontal" label="Resize code editor" className={styles.horizontalResizer}>
         <div className={styles.resizerHandleHorizontal}>
           <span></span>
@@ -663,10 +666,10 @@ function CodeEditor({
       </ResizeHandle>
 
       {}
-      <div className={styles.outputSection} style={{
+      <section className={styles.outputSection} aria-label="Execution output and submission" style={{
       height: `${100 - editorHeight}%`
     }}>
-        <div className={styles.outputHeader}>
+        <Toolbar className={styles.outputHeader}>
           <div className={styles.outputTabs} role="group" aria-label="Execution views">
             <button className={`${styles.tabBtn} ${activeTab === 'custom' ? styles.active : ''}`} type="button" aria-pressed={activeTab === 'custom'} onClick={() => setActiveTab('custom')}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14">
@@ -684,12 +687,13 @@ function CodeEditor({
             </button>
           </div>
           <div className={styles.codeActions}>
-            <ActionButton variant="secondary" onClick={handleSaveAndRun} disabled={!code.trim()} aria-disabled={busy || undefined} aria-busy={isSaving || isRunning || undefined}>{isSaving ? 'Saving…' : isRunning ? 'Running…' : 'Save & Run'}</ActionButton>
-            <ActionButton variant="primary" className={styles.btnSubmit} onClick={handleSubmit} disabled={!canSubmitCode} aria-disabled={busy || undefined} aria-busy={isSubmitting || undefined}>{isSubmitting ? 'Submitting…' : 'Submit Code'}</ActionButton>
+            <ActionButton variant="secondary" onClick={handleSaveAndRun} disabled={busy || !code.trim()} aria-busy={isSaving || isRunning || undefined}>{isSaving ? 'Saving…' : isRunning ? 'Running…' : 'Save & Run'}</ActionButton>
+            <ActionButton variant="primary" className={styles.btnSubmit} onClick={handleSubmit} disabled={busy || !canSubmitCode} aria-busy={isSubmitting || undefined}>{isSubmitting ? 'Submitting…' : 'Submit Code'}</ActionButton>
           </div>
 
-        </div>
+        </Toolbar>
 
+        <div className={styles.outputBody} tabIndex={0} role="region" aria-label="Test cases and execution results">
         {activeTab === 'custom' ? <div className={styles.customTestcaseContent}>
             <div className={styles.caseTabs} role="group" aria-label="Test cases">
               {visibleTestCases.map((tc, index) => <button type="button" key={tc.id ?? index} disabled={busy} aria-pressed={selectedCustomCase === null && selectedSample === index} onClick={() => { setSelectedCustomCase(null); setSelectedSample(index); setOutput(''); }}>Case {index + 1}</button>)}
@@ -699,23 +703,23 @@ function CodeEditor({
             <div className={styles.customTestcaseGrid}>
               {}
               <div className={styles.customInputSection}>
-                <label className={styles.sectionLabel}>
+                <label className={styles.sectionLabel} htmlFor={inputId}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14">
                     <path d="M4 12h16M4 12l4-4M4 12l4 4" />
                   </svg>
                   Input
                 </label>
-                <textarea aria-label="Custom testcase input" className={styles.customInputArea} value={selectedCustomCase === null && hasTestCases ? (visibleTestCases[selectedSample]?.input ?? visibleTestCases[selectedSample]?.input_data ?? '') : userInput} readOnly={selectedCustomCase === null && hasTestCases} onChange={e => { setUserInput(e.target.value); if (selectedCustomCase !== null) setCustomCases(cases => cases.map((value, index) => index === selectedCustomCase ? e.target.value : value)); }} placeholder="Enter your input here (one value per line for multiple inputs)..." spellCheck={false} disabled={busy} />
+                <textarea id={inputId} className={styles.customInputArea} value={selectedCustomCase === null && hasTestCases ? (visibleTestCases[selectedSample]?.input ?? visibleTestCases[selectedSample]?.input_data ?? '') : userInput} readOnly={selectedCustomCase === null && hasTestCases} onChange={e => { setUserInput(e.target.value); if (selectedCustomCase !== null) setCustomCases(cases => cases.map((value, index) => index === selectedCustomCase ? e.target.value : value)); }} placeholder="Enter your input here (one value per line for multiple inputs)..." spellCheck={false} disabled={busy} />
               </div>
 
               {}
               <div className={styles.customOutputSection}>
-                <label className={styles.sectionLabel}>
+                <div className={styles.sectionLabel}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14">
                     <path d="M20 12h-16M20 12l-4 4M20 12l-4-4" />
                   </svg>
                   Output
-                </label>
+                </div>
                 <pre tabIndex={0} role="region" ref={outputRef} className={styles.customOutputArea} aria-label="Execution output" aria-live="polite">
                   {output || (selectedCustomCase === null && hasTestCases ? `Expected: ${visibleTestCases[selectedSample]?.expected_output ?? visibleTestCases[selectedSample]?.expected_result ?? visibleTestCases[selectedSample]?.output ?? ''}` : '// Save & Run to see output here')}
                 </pre>
@@ -882,7 +886,8 @@ function CodeEditor({
           })}
               </div>}
           </div>}
-      </div>
+        </div>
+      </section>
     </PageContent>;
 }
 export default CodeEditor;

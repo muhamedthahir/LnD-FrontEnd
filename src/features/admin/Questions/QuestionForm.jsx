@@ -1,3 +1,4 @@
+import './questionWorkspace.css';
 import { uploadSpreadsheet } from '../../../utils/spreadsheetImport';
 import { PageContent, ActionButton, Panel, FieldGroup, FieldRow, Toolbar } from "../../../design/Primitives";
 import { DialogLayer, DialogSurface } from "../../../design/Dialog";
@@ -521,7 +522,7 @@ function QuestionForm() {
         <div className="loading-state">Loading question...</div>
       </PageContent>;
   }
-  return <PageContent className="question-form-page" view="QuestionForm" backAction={<ActionButton variant="secondary" type="button" className="btn-secondary back-btn" onClick={() => navigate(getBackPath())}>
+  return <PageContent className="question-form-page" view="QuestionForm" title={isEditing ? "Edit Question" : "Create Question"} backAction={<ActionButton variant="secondary" type="button" className="btn-secondary back-btn" onClick={() => navigate(getBackPath())}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="15 18 9 12 15 6" />
             </svg>
@@ -560,28 +561,28 @@ function QuestionForm() {
         </Panel>}
 
       {}
-      {step >= 2 && <form onSubmit={handleSubmit}>
+      {step >= 2 && <form className="question-edit-form" onSubmit={handleSubmit}>
           {}
-          {(isProgramming() || isMCQ()) && <div className="form-tabs">
-              <button type="button" className={`form-tab ${step === 2 ? 'active' : ''}`} onClick={e => {
+          {(isProgramming() || isMCQ()) && <nav className="form-tabs question-step-tabs" aria-label="Question editing steps">
+              <button type="button" aria-current={step === 2 ? "step" : undefined} className={`form-tab ${step === 2 ? 'active' : ''}`} onClick={e => {
           e.preventDefault();
           setStep(2);
         }}>
                 Basic Details
               </button>
-              {isProgramming() && <button type="button" className={`form-tab ${step === 3 ? 'active' : ''}`} onClick={e => {
+              {isProgramming() && <button type="button" aria-current={step === 3 ? "step" : undefined} className={`form-tab ${step === 3 ? 'active' : ''}`} onClick={e => {
           e.preventDefault();
           setStep(3);
         }}>
                   Programming Details
                 </button>}
-              {isMCQ() && <button type="button" className={`form-tab ${step === 3 ? 'active' : ''}`} onClick={e => {
+              {isMCQ() && <button type="button" aria-current={step === 3 ? "step" : undefined} className={`form-tab ${step === 3 ? 'active' : ''}`} onClick={e => {
           e.preventDefault();
           setStep(3);
         }}>
-                  Options ({options.length})
+                  Answer Options ({options.length})
                 </button>}
-            </div>}
+            </nav>}
 
           {}
           {step === 2 && <Panel className="form-card">
@@ -756,7 +757,7 @@ function QuestionForm() {
 
                   <FieldGroup className="form-group">
                     <label>Pass Threshold (%)</label>
-                    <input type="number" value={formData.programming_details.threshold || ''} onChange={e => handleProgrammingChange('threshold', e.target.value ? parseInt(e.target.value) : null)} placeholder="e.g., 70" className="form-input" min={0} max={100} />
+                    <input type="number" value={formData.programming_details.threshold ?? ''} onChange={e => handleProgrammingChange('threshold', e.target.value ? parseInt(e.target.value) : null)} placeholder="e.g., 70" className="form-input" min={0} max={100} />
                   </FieldGroup>
                 </FieldRow>
 
@@ -768,7 +769,7 @@ function QuestionForm() {
 
                   <FieldGroup className="form-group">
                     <label>Min Test Cases to Pass</label>
-                    <input type="number" value={formData.programming_details.no_of_testcase_to_be_passed || ''} onChange={e => handleProgrammingChange('no_of_testcase_to_be_passed', e.target.value ? parseInt(e.target.value) : null)} placeholder="Leave empty for all" className="form-input" min={0} />
+                    <input type="number" value={formData.programming_details.no_of_testcase_to_be_passed ?? ''} onChange={e => handleProgrammingChange('no_of_testcase_to_be_passed', e.target.value ? parseInt(e.target.value) : null)} placeholder="Leave empty for all" className="form-input" min={0} />
                   </FieldGroup>
                 </FieldRow>
               </Panel>

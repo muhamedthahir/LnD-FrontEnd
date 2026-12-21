@@ -1,3 +1,4 @@
+import "../assessmentAdmin.css";
 import { PageContent, ActionButton, Panel, FieldGroup, FieldRow, Toolbar } from "../../../../design/Primitives";
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -522,6 +523,7 @@ function ConfigurationCreate() {
   };
   const handleSave = async (activate = false) => {
     if (!formData.display_name.trim()) {
+      setActiveStep(0);
       toast.error('Display name is required');
       return;
     }
@@ -646,29 +648,25 @@ function ConfigurationCreate() {
         </div>
       </PageContent>;
   }
-  return <PageContent className="config-create-page" view="ConfigurationCreate" backAction={<ActionButton variant="secondary" className="back-btn" onClick={() => navigate(`/admin/assessments/${assessmentId}/configurations`)}>
+  return <PageContent className="config-create-page" view="ConfigurationCreate" title={editConfigId ? "Edit Configuration" : "Create Configuration"} backAction={<ActionButton variant="secondary" className="back-btn" aria-label="Back to configurations" onClick={() => navigate(`/admin/assessments/${assessmentId}/configurations`)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
               <path d="M19 12H5M12 19l-7-7 7-7" />
             </svg>
           </ActionButton>}>
-      <Toolbar className="cz-context-bar"><div className="header-left"><div><span className="breadcrumb">{assessment?.title}</span></div></div></Toolbar>
+      <Toolbar className="cz-context-bar"><div className="header-left"><div><span className="breadcrumb"><strong>{assessment?.title}</strong></span></div></div></Toolbar>
 
       <div className="config-layout">
         {}
         <nav className="steps-nav" aria-label="Configuration steps">
-          {steps.map((step, index) => <button type="button" aria-current={activeStep === index ? 'step' : undefined} key={step.id} className={`step-item ${activeStep === index ? 'active' : ''} ${activeStep > index ? 'completed' : ''}`} onClick={() => setActiveStep(index)}>
-              <span className="step-icon">{stepIcons[step.id]}</span>
+          {steps.map((step, index) => <button type="button" aria-current={activeStep === index ? 'step' : undefined} key={step.id} className={`step-item ${activeStep === index ? 'active' : ''} `} onClick={() => setActiveStep(index)}>
+              <span className="step-icon" aria-hidden="true">{stepIcons[step.id]}</span>
               <span className="step-label">{step.label}</span>
-              {activeStep > index && <span className="step-check">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" width="14" height="14">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                </span>}
             </button>)}
         </nav>
 
         {}
         <div className="form-content">
+          <p className="panel-desc" aria-live="polite">Step {activeStep + 1} of {steps.length}</p>
           {}
           {activeStep === 0 && <Panel className="step-panel">
               <h2>Basic Information</h2>
@@ -1543,7 +1541,7 @@ function ConfigurationCreate() {
             </Panel>}
 
           {}
-          <div className="form-navigation">
+          <div className="form-navigation configuration-editor-actions">
             {activeStep > 0 && <Button variant="secondary" onClick={() => setActiveStep(activeStep - 1)}>
                 ← Previous
               </Button>}
@@ -1552,9 +1550,10 @@ function ConfigurationCreate() {
                 Next →
               </Button> : <div style={{
             display: 'flex',
-            gap: 'var(--spacing-sm)'
+            gap: 'var(--spacing-sm)',
+            flexWrap: 'wrap'
           }}>
-                <Button variant="secondary" onClick={() => handleSave(false)} disabled={saving}>
+                <Button variant={editConfigId ? "primary" : "secondary"} onClick={() => handleSave(false)} disabled={saving}>
                   {saving ? 'Saving...' : editConfigId ? 'Update Configuration' : 'Save Configuration'}
                 </Button>
                 {!editConfigId && <Button variant="primary" onClick={() => handleSave(true)} disabled={saving}>

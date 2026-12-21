@@ -14,3 +14,5 @@
 
 /* Final shared geometry/state policy, after legacy feature overrides. */
 @import './design/foundations.css';
+@import './design/controls.css';
+@import './design/people.css';

@@ -1,0 +1,30 @@
+.roster .roster-tools, .roster .roster-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-block: .5rem;
+}
+.roster .roster-tools :is(input,select) { flex: 1 1 14rem; min-width: 0; }
+.roster .roster-bar h2 { margin: 0; overflow-wrap: anywhere; }
+.roster label.roster-person {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 28%);
+  align-items: center;
+  gap: .8rem;
+  padding: .75rem;
+  margin: 0;
+  border-top: 1px solid var(--border, #8997ad55);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.roster .roster-person:has(:checked) { background: #568aff16; }
+.roster .roster-person:hover { background: #568aff22; }
+.roster .roster-person input[type=checkbox] { width: 1rem; height: 1rem; margin: 0; }
+.roster .roster-person small { display: block; font-weight: 400; }
+.roster .roster-person span:last-child { text-align: right; font-size: .875rem; }
+@media (max-width: 540px) {
+  .roster label.roster-person { grid-template-columns: auto minmax(0, 1fr); gap: .25rem .75rem; }
+  .roster .roster-person span:last-child { grid-column: 2; text-align: left; }
+}

@@ -1,4 +1,5 @@
 const paths = {
+  refresh: <path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>,
   grid: <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,
   users: <><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v3"/></>,
   building: <><path d="M4 21V6l8-3 8 3v15M2 21h20M9 21v-5h6v5"/><path d="M8 8h1m6 0h1M8 12h1m6 0h1"/></>,

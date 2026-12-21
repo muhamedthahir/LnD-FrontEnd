@@ -1,3 +1,4 @@
+import '../courseDelivery.css';
 import { PageContent, ActionButton, Panel, FieldGroup, Toolbar } from "../../../../design/Primitives";
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams, useSearchParams, useOutletContext } from 'react-router-dom';
@@ -320,7 +321,7 @@ function PracticeSegmentManager() {
   };
   if (loading) {
     return <PageContent className="practice-manager-page" view="PracticeSegmentManager">
-        <div className="loading-state">Loading...</div>
+        <div role="status" className="loading-state">Loading...</div>
       </PageContent>;
   }
   return <PageContent className="practice-manager-page" view="PracticeSegmentManager" backAction={<ActionButton variant="secondary" className="back-btn" onClick={() => navigate(`/admin/courses/management/${courseId}/edit`)}>
@@ -329,7 +330,7 @@ function PracticeSegmentManager() {
             </svg>
             Back to Course
           </ActionButton>}>
-      <Toolbar className="cz-context-bar"><div></div><ActionButton variant="primary" className="btn-primary" onClick={() => {
+      <Toolbar className="cz-context-bar delivery-action-bar"><ActionButton variant="primary" className="btn-primary" onClick={() => {
         setEditingSegment(null);
         setSegmentFormData({
           name: '',
@@ -442,11 +443,11 @@ function PracticeSegmentManager() {
 
               {}
               <div className="question-tabs">
-                <button className={`tab ${activeTab === 'programming' ? 'active' : ''}`} onClick={() => setActiveTab('programming')}>
+                <button type="button" aria-pressed={activeTab === 'programming'} className={`tab ${activeTab === 'programming' ? 'active' : ''}`} onClick={() => setActiveTab('programming')}>
                   Programming Questions
                   <span className="tab-count">{practiceSegment.programming_questions?.length || 0}</span>
                 </button>
-                <button className={`tab ${activeTab === 'mcq' ? 'active' : ''}`} onClick={() => setActiveTab('mcq')}>
+                <button type="button" aria-pressed={activeTab === 'mcq'} className={`tab ${activeTab === 'mcq' ? 'active' : ''}`} onClick={() => setActiveTab('mcq')}>
                   MCQ Questions
                   <span className="tab-count">{practiceSegment.mcq_questions?.length || 0}</span>
                 </button>
@@ -522,7 +523,7 @@ function PracticeSegmentManager() {
                   </div>
                 </div>
 
-                {loadingQuestions ? <div className="loading-questions">Loading questions...</div> : availableQuestions.length > 0 ? <div className="questions-list available-list">
+                {loadingQuestions ? <div role="status" className="loading-questions">Loading questions...</div> : availableQuestions.length > 0 ? <div className="questions-list available-list">
                     {availableQuestions.map(q => <div key={q.id} className="question-item available">
                         <div className="question-info">
                           <span className="question-code">{q.code}</span>

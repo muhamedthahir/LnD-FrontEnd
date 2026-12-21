@@ -1,3 +1,4 @@
+import './settings-layout.css';
 import { ActionButton, DataTable, FieldGroup, PageContent } from "../../../design/Primitives";
 import { DialogLayer, DialogSurface } from "../../../design/Dialog";
 import { useState, useEffect } from 'react';
@@ -349,13 +350,13 @@ function Settings() {
           </td>)}
         <td>
           <div className="action-buttons">
-            <ActionButton variant="secondary" className="btn-icon edit" onClick={() => handleEdit(item)} title="Edit">
+            <ActionButton variant="secondary" className="btn-icon edit" onClick={() => handleEdit(item)} title="Edit" aria-label={`Edit ${item.name}`}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                 <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
               </svg>
             </ActionButton>
-            {!isCoreRole && <ActionButton variant="danger" className="btn-icon delete" onClick={() => handleDelete(item)} title="Delete">
+            {!isCoreRole && <ActionButton variant="danger" className="btn-icon delete" onClick={() => handleDelete(item)} title="Delete" aria-label={`Delete ${item.name}`}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <polyline points="3 6 5 6 21 6" />
                   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -373,8 +374,8 @@ function Settings() {
       <div className="settings-content">
         {}
         <aside className="settings-sidebar">
-          <nav className="settings-nav">
-            {Object.entries(MASTER_DATA_CONFIG).map(([key, value]) => <ActionButton variant="secondary" key={key} className={`nav-item ${activeTab === key ? 'active' : ''}`} onClick={() => setActiveTab(key)}>
+          <nav className="settings-nav" aria-label="Settings categories">
+            {Object.entries(MASTER_DATA_CONFIG).map(([key, value]) => <ActionButton variant="secondary" key={key} aria-current={activeTab === key ? 'page' : undefined} className={`nav-item ${activeTab === key ? 'active' : ''}`} onClick={() => setActiveTab(key)}>
                 {value.icon}
                 <span>{value.name}</span>
               </ActionButton>)}
@@ -405,7 +406,7 @@ function Settings() {
                 <ActionButton variant="primary" className="btn-primary" onClick={handleCreate}>
                   Add {singularName}
                 </ActionButton>
-              </div> : <DataTable aria-label="Settings" className="data-table">
+              </div> : <DataTable mobileCards aria-label={config.name} className="data-table">
                 <thead>
                   {renderTableHeaders()}
                 </thead>
@@ -423,19 +424,19 @@ function Settings() {
             <h2>{isEditing ? 'Edit' : 'Add'} {singularName}</h2>
             <form onSubmit={handleSubmit}>
               {config.fields.map(field => <FieldGroup className="form-group settings" key={field.key}>
-                  <label>
+                  <label htmlFor={`settings-${field.key}`}>
                     {field.label} {field.required && '*'}
                   </label>
-                  {field.type === 'textarea' ? <textarea name={field.key} value={formData[field.key] || ''} onChange={handleChange} rows="3" /> : field.type === 'checkbox' ? <label className="checkbox-label">
-                      <input type="checkbox" name={field.key} checked={formData[field.key] || false} onChange={handleChange} />
+                  {field.type === 'textarea' ? <textarea id={`settings-${field.key}`} name={field.key} value={formData[field.key] || ''} onChange={handleChange} rows="3" /> : field.type === 'checkbox' ? <label className="checkbox-label">
+                      <input id={`settings-${field.key}`} type="checkbox" name={field.key} checked={formData[field.key] || false} onChange={handleChange} />
                       <span>{field.label}</span>
                     </label> : field.type === 'color' ? <FieldGroup className="color-input-group">
-                      <input type="color" aria-label="Color picker" name={field.key} value={formData[field.key] || '#6366f1'} onChange={handleChange} />
+                      <input id={`settings-${field.key}`} type="color" aria-label="Color picker" name={field.key} value={formData[field.key] || '#6366f1'} onChange={handleChange} />
                       <input type="text" aria-label="Color hex code" pattern="#[0-9a-fA-F]{6}" title="Use a six-digit hex color, for example #2457e6" value={formData[field.key] || '#6366f1'} onChange={e => setFormData(prev => ({
                 ...prev,
                 [field.key]: e.target.value
               }))} placeholder="#6366f1" />
-                    </FieldGroup> : <input type={field.type} name={field.key} value={formData[field.key] ?? ''} onChange={handleChange} required={field.required} />}
+                    </FieldGroup> : <input id={`settings-${field.key}`} type={field.type} name={field.key} value={formData[field.key] ?? ''} onChange={handleChange} required={field.required} />}
                 </FieldGroup>)}
               <div className="form-actions">
                 <ActionButton variant="primary" type="submit" className="btn-primary" disabled={actionLoading}>

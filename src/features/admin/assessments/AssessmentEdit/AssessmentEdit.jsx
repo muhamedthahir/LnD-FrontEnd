@@ -1,9 +1,12 @@
+import "../assessmentAdmin.css";
+import { applyBulkMarks, createMarkQueue, enteredMarks, markFields, markRow, overrideEnabled } from './markWrites';
+import useOwnInstitution from '../../useOwnInstitution';
 import { DialogLayer, DialogSurface } from "../../../../design/Dialog";
 import { PageContent, ActionButton, FieldGroup, FieldRow, Toolbar } from "../../../../design/Primitives";
 import { createViewStyles } from "../../../../design/viewStyles";
 const styles = createViewStyles("AssessmentEdit");
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApi } from '../../../../contexts/ApiContext';
 import { useSelector } from 'react-redux';
 import { toast } from 'react-toastify';
@@ -15,9 +18,12 @@ import { useConfirmModal } from '../../../../hooks/useConfirmModal';
 import { useAutoLoadMasterData } from "../../../../hooks/useMasterData.js";
 import Table from '../../../../components/Table/Table';
 function AssessmentEdit() {
-  const {
-    id
-  } = useParams();
+  const { id } = useParams();
+  return <AssessmentEditor key={id} id={id} />;
+}
+
+function AssessmentEditor({ id }) {
+  const ownInstitution = useOwnInstitution();
   const navigate = useNavigate();
   const {
     apiBaseUrl,
@@ -35,18 +41,70 @@ function AssessmentEdit() {
   const [assessment, setAssessment] = useState(null);
   const [segments, setSegments] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('details');
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') === 'segments' ? 'segments' : 'details');
   const [expandedSegment, setExpandedSegment] = useState(null);
   const [publishing, setPublishing] = useState(false);
+  const segmentWrite = useRef(false);
+  const [segmentBusy, setSegmentBusy] = useState(false);
+  const [segmentReadStatus, setSegmentReadStatus] = useState({});
+  const segmentReads = useRef(new Map());
+  const startSegmentWrite = () => {
+    if (segmentWrite.current) return false;
+    segmentWrite.current = true;
+    setSegmentBusy(true);
+    return true;
+  };
+  const finishSegmentWrite = () => {
+    segmentWrite.current = false;
+    setSegmentBusy(false);
+  };
   const [showPublishConfirm, setShowPublishConfirm] = useState(false);
   const [showQuestionModal, setShowQuestionModal] = useState(false);
   const [currentSegmentForQuestions, setCurrentSegmentForQuestions] = useState(null);
-  const searchTimeoutRef = useRef(null);
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    institution_id: ''
-  });
+  const questionRead = useRef(null);
+  const pickerBusyRef = useRef(false);
+  const [pickerBusy, setPickerBusy] = useState(false);
+  const [questionPage, setQuestionPage] = useState(0);
+  const [questionTotal, setQuestionTotal] = useState(0);
+  const [questionError, setQuestionError] = useState(null);
+  const [questionRetry, setQuestionRetry] = useState(0);
+  const [bankError, setBankError] = useState(null);
+  const [levelError, setLevelError] = useState(null);
+  const mounted = useRef(false);
+  const assessmentRead = useRef(null);
+  const [draft, setDraft] = useState({});
+  const [pendingAction, setPendingAction] = useState(null);
+  const [detailsBusy, setDetailsBusy] = useState(false);
+  const savedDetails = {
+    title: assessment?.title ?? '',
+    description: assessment?.description ?? '',
+    institution_id: assessment?.institution_id ?? ''
+  };
+  const formData = { ...savedDetails, ...draft };
+  const dirty = Object.keys(draft).length > 0;
+  const editDetail = (field, value) => {
+    const next = { ...draft, [field]: value };
+    if (String(savedDetails[field]) === value) delete next[field];
+    setDraft(next);
+  };
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      assessmentRead.current?.abort();
+      segmentReads.current.forEach(controller => controller.abort());
+    };
+  }, []);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = event => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
   const [showSegmentModal, setShowSegmentModal] = useState(false);
   const [editingSegment, setEditingSegment] = useState(null);
   const [segmentForm, setSegmentForm] = useState({
@@ -60,11 +118,9 @@ function AssessmentEdit() {
     question_bank_id: '',
     allowed_language_ids: []
   });
-  const [activeQuestionSection, setActiveQuestionSection] = useState(null);
   const [availableQuestions, setAvailableQuestions] = useState([]);
-  const [selectedQuestions, setSelectedQuestions] = useState([]);
+  const [selectedQuestions, setSelectedQuestions] = useState({});
   const [questionBanks, setQuestionBanks] = useState([]);
-  const [selectedQuestionBank, setSelectedQuestionBank] = useState('');
   const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [questionFilters, setQuestionFilters] = useState({
     search: '',
@@ -72,46 +128,47 @@ function AssessmentEdit() {
   });
   const [levels, setLevels] = useState([]);
   const [localMarks, setLocalMarks] = useState({});
-  const [localOverrides, setLocalOverrides] = useState({});
+  const [queueMarks] = useState(createMarkQueue);
+  const [toggling, setToggling] = useState({});
+  const [bulkBusy, setBulkBusy] = useState({});
   const [bulkMarks, setBulkMarks] = useState({});
   const [institutions, setInstitutions] = useState([]);
   const getAuthHeader = () => ({
     'Content-Type': 'application/json',
     'Authorization': `Bearer ${accessToken || localStorage.getItem('accessToken')}`
   });
-  const isProgrammingOnlySegment = (segment, questionSource = segment?.question_source) => {
+  const isProgrammingOnlySegment = segment => {
     if (!segment) return false;
     const mcq = Number(segment.mcq_question_count ?? segment.mcq_questions?.length ?? 0);
     const programming = Number(segment.programming_question_count ?? segment.programming_questions?.length ?? 0);
-    return mcq === 0 && (programming > 0 || questionSource === 'BANK');
+    return mcq === 0 && programming > 0;
   };
-  const showProgrammingLanguageRestriction = editingSegment && isProgrammingOnlySegment(editingSegment, segmentForm.question_source);
+  const selectedBank = questionBanks.find(bank => String(bank.id) === String(segmentForm.question_bank_id));
+  const showProgrammingLanguageRestriction = segmentForm.question_source === 'BANK'
+    ? Number(selectedBank?.question_count) > 0 && Number(selectedBank?.programming_question_count) === Number(selectedBank?.question_count)
+    : Boolean(editingSegment && isProgrammingOnlySegment(editingSegment));
   const fetchAssessment = useCallback(async () => {
-    if (!apiBaseUrl || !id) return;
+    if (!mounted.current || !apiBaseUrl || !id) return;
+    assessmentRead.current?.abort();
+    const controller = new AbortController();
+    assessmentRead.current = controller;
     try {
-      setLoading(true);
       const response = await fetch(`${apiBaseUrl}/api/assessment/assessments/${id}`, {
+        signal: controller.signal,
         headers: getAuthHeader()
       });
       if (!response.ok) throw new Error('Failed to fetch assessment');
       const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (data?.id == null || String(data.id) !== id) throw new Error('Unexpected assessment ID');
       setAssessment(data);
-      const segmentsWithQuestions = (data.segments || []).map(segment => ({
-        ...segment,
-        programming_questions: segment.programming_questions || [],
-        mcq_questions: segment.mcq_questions || []
-      }));
-      setSegments(segmentsWithQuestions);
-      setFormData({
-        title: data.title || '',
-        description: data.description || '',
-        institution_id: data.institution_id || ''
-      });
+      setSegments(data.segments || []);
     } catch (error) {
+      if (controller.signal.aborted) return;
       console.error('Error fetching assessment:', error);
       toast.error('Failed to fetch assessment');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [apiBaseUrl, id, accessToken]);
   const fetchDropdowns = async () => {
@@ -130,8 +187,16 @@ function AssessmentEdit() {
   useEffect(() => {
     fetchAssessment();
     fetchDropdowns();
+    return () => assessmentRead.current?.abort();
   }, [fetchAssessment]);
+  const poolCount = segment => (segment.programming_questions?.length ?? Number(segment.programming_question_count || 0)) +
+    (segment.mcq_questions?.length ?? Number(segment.mcq_question_count || 0));
+  const publishIssue = segments.length === 0 ? 'Add at least one segment.' :
+    segments.some(segment => segment.question_source === 'BANK' ? !segment.question_bank_id : !poolCount(segment)) ?
+      'Each segment needs a question pool or a question bank.' : '';
+  const publishDisabled = Boolean(publishIssue || publishing || detailsBusy || segmentBusy || pickerBusy || Object.values(bulkBusy).some(Boolean) || Object.values(toggling).some(Boolean));
   const handlePublishAssessment = async () => {
+    if (publishDisabled) return;
     setPublishing(true);
     try {
       const response = await fetch(`${apiBaseUrl}/api/assessment/assessments/${id}/status`, {
@@ -163,6 +228,7 @@ function AssessmentEdit() {
       });
       if (!response.ok) throw new Error('Failed to duplicate assessment');
       const data = await response.json();
+      if (!mounted.current) return;
       toast.success('Assessment duplicated successfully!');
       if (data?.assessment?.id) {
         navigate(`/admin/assessments/${data.assessment.id}/edit`);
@@ -202,6 +268,7 @@ function AssessmentEdit() {
         headers: getAuthHeader()
       });
       if (!response.ok) throw new Error('Failed to delete assessment');
+      if (!mounted.current) return;
       toast.success('Assessment deleted successfully!');
       navigate('/admin/assessments/management');
     } catch (error) {
@@ -210,19 +277,49 @@ function AssessmentEdit() {
     }
   };
   const handleSaveDetails = async () => {
+    if (!mounted.current || detailsBusy) return false;
+    if (!formData.title.trim()) { toast.error('Assessment title is required'); return false; }
+    setDetailsBusy(true);
     try {
       const response = await fetch(`${apiBaseUrl}/api/assessment/assessments/${id}`, {
         method: 'PUT',
         headers: getAuthHeader(),
-        body: JSON.stringify(formData)
+        body: JSON.stringify({ title: formData.title.trim(), description: formData.description, ...(ownInstitution === null && { institution_id: formData.institution_id || null }) })
       });
       if (!response.ok) throw new Error('Failed to update assessment');
+      if (!mounted.current) return false;
+      setAssessment(current => ({ ...current, ...formData }));
+      setDraft({});
       toast.success('Assessment details updated!');
       fetchAssessment();
+      return true;
     } catch (error) {
       console.error('Error updating assessment:', error);
       toast.error('Failed to update assessment');
+      return false;
+    } finally {
+      setDetailsBusy(false);
     }
+  };
+  const runAction = async action => {
+    if (!mounted.current || detailsBusy) return;
+    setDetailsBusy(true);
+    try {
+      await action();
+    } finally {
+      setDetailsBusy(false);
+    }
+  };
+  const requestAction = action => {
+    if (detailsBusy) return;
+    if (dirty) setPendingAction(() => action);
+    else runAction(action);
+  };
+  const continueAction = async save => {
+    if (save && !(await handleSaveDetails())) return;
+    if (!save) setDraft({});
+    setPendingAction(null);
+    runAction(pendingAction);
   };
   const handleAddSegment = () => {
     setEditingSegment(null);
@@ -265,6 +362,20 @@ function AssessmentEdit() {
       toast.error('Please select a question bank for this segment');
       return;
     }
+    if (!Number.isSafeInteger(segmentForm.segment_duration / 60) || segmentForm.segment_duration <= 0) {
+      toast.error('Enter a positive whole number of minutes');
+      return;
+    }
+    if (!startSegmentWrite()) return;
+    const payload = {
+      name: segmentForm.name.trim(),
+      description: segmentForm.description || '',
+      segment_duration: segmentForm.segment_duration,
+      allow_back_navigation: segmentForm.allow_back_navigation,
+      question_source: segmentForm.question_source,
+      question_bank_id: segmentForm.question_source === 'BANK' ? segmentForm.question_bank_id : null,
+      allowed_language_ids: showProgrammingLanguageRestriction ? segmentForm.allowed_language_ids || [] : null
+    };
     try {
       if (editingSegment) {
         const response = await fetch(`${apiBaseUrl}/api/assessment/segments/${editingSegment.id}`, {
@@ -273,19 +384,7 @@ function AssessmentEdit() {
             ...getAuthHeader(),
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({
-            name: segmentForm.name,
-            description: segmentForm.description || null,
-            segment_duration: segmentForm.segment_duration,
-            allow_back_navigation: segmentForm.allow_back_navigation,
-            is_locked: segmentForm.is_locked,
-            negative_marking_enabled: segmentForm.negative_marking_enabled ?? null,
-            question_source: segmentForm.question_source,
-            question_bank_id: segmentForm.question_source === 'BANK' ? segmentForm.question_bank_id || null : null,
-            ...(showProgrammingLanguageRestriction && {
-              allowed_language_ids: segmentForm.allowed_language_ids || []
-            })
-          })
+          body: JSON.stringify(payload)
         });
         if (!response.ok) {
           const errorData = await response.json().catch(() => ({}));
@@ -300,7 +399,7 @@ function AssessmentEdit() {
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({
-            ...segmentForm,
+            ...payload,
             assessment_id: id
           })
         });
@@ -311,11 +410,11 @@ function AssessmentEdit() {
         toast.success('Segment created!');
       }
       setShowSegmentModal(false);
-      fetchAssessment();
+      await fetchAssessment();
     } catch (error) {
       console.error('Error saving segment:', error);
-      toast.error('Failed to save segment');
-    }
+      toast.error(error.message || 'Failed to save segment');
+    } finally { finishSegmentWrite(); }
   };
   const handleDeleteSegment = async segmentId => {
     const ok = await confirm({
@@ -323,7 +422,7 @@ function AssessmentEdit() {
       message: 'Are you sure you want to delete this segment?',
       confirmText: 'Delete'
     });
-    if (!ok) return;
+    if (!ok || !startSegmentWrite()) return;
     try {
       const response = await fetch(`${apiBaseUrl}/api/assessment/segments/${segmentId}`, {
         method: 'DELETE',
@@ -331,13 +430,16 @@ function AssessmentEdit() {
       });
       if (!response.ok) throw new Error('Failed to delete segment');
       toast.success('Segment deleted!');
-      fetchAssessment();
+      setSegments(prev => prev.filter(segment => segment.id !== segmentId));
+      setExpandedSegment(prev => prev === segmentId ? null : prev);
+      await fetchAssessment();
     } catch (error) {
       console.error('Error deleting segment:', error);
       toast.error('Failed to delete segment');
-    }
+    } finally { finishSegmentWrite(); }
   };
   const handleReorderSegment = async (segmentId, direction) => {
+    if (!startSegmentWrite()) return;
     try {
       const response = await fetch(`${apiBaseUrl}/api/assessment/segments/${segmentId}/reorder`, {
         method: 'PATCH',
@@ -347,160 +449,41 @@ function AssessmentEdit() {
         })
       });
       if (!response.ok) throw new Error('Failed to reorder segment');
-      fetchAssessment();
+      await fetchAssessment();
     } catch (error) {
       console.error('Error reordering segment:', error);
       toast.error('Failed to reorder segment');
-    }
+    } finally { finishSegmentWrite(); }
   };
   const fetchQuestionBanks = async () => {
+    setBankError(null);
     try {
-      const response = await fetch(`${apiBaseUrl}/api/question-banks?limit=100`, {
-        headers: getAuthHeader()
-      });
-      if (response.ok) {
+      const banks = [];
+      const limit = 100;
+      while (true) {
+        const response = await fetch(`${apiBaseUrl}/api/question-banks?limit=${limit}&offset=${banks.length}`, { headers: getAuthHeader() });
+        if (!response.ok) throw new Error('Unable to load question banks');
         const data = await response.json();
-        setQuestionBanks(data.questionBanks || data || []);
+        if (!Array.isArray(data.questionBanks)) throw new Error('Invalid question bank results');
+        banks.push(...data.questionBanks);
+        if (!data.questionBanks.length || banks.length >= Number(data.total)) break;
       }
+      if (mounted.current) setQuestionBanks(banks);
     } catch (error) {
-      console.error('Error fetching question banks:', error);
+      setBankError(error.message);
     }
   };
   const fetchLevels = async () => {
+    setLevelError(null);
     try {
-      const response = await fetch(`${apiBaseUrl}/api/master-data/levels`, {
-        headers: getAuthHeader()
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setLevels(data.levels || data || []);
-      }
+      const response = await fetch(`${apiBaseUrl}/api/master-data/levels`, { headers: getAuthHeader() });
+      if (!response.ok) throw new Error('Unable to load levels');
+      const data = await response.json();
+      const rows = data.levels || data;
+      if (!Array.isArray(rows)) throw new Error('Invalid level results');
+      if (mounted.current) setLevels(rows);
     } catch (error) {
-      console.error('Error fetching levels:', error);
-    }
-  };
-  const fetchQuestionsFromBank = async (bankId, type, filters = {}) => {
-    if (!bankId) {
-      setAvailableQuestions([]);
-      return;
-    }
-    setLoadingQuestions(true);
-    try {
-      console.log(type, questionTypes);
-      const questionTypeId = questionTypes.filter(e => e.name.toLowerCase() === type.toLowerCase())[0].id;
-      const params = new URLSearchParams({
-        question_bank_id: bankId,
-        question_type_id: questionTypeId,
-        limit: '200'
-      });
-      if (filters.level) {
-        params.append('level_id', filters.level);
-      }
-      if (filters.search) {
-        params.append('search', filters.search);
-      }
-      const response = await fetch(`${apiBaseUrl}/api/questions?${params}`, {
-        headers: getAuthHeader()
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setAvailableQuestions(data.questions || []);
-      }
-    } catch (error) {
-      console.error('Error fetching questions:', error);
-      setAvailableQuestions([]);
-    } finally {
-      setLoadingQuestions(false);
-    }
-  };
-  const handleToggleQuestionSection = async (segmentId, type) => {
-    const key = `${segmentId}-${type}`;
-    const currentKey = activeQuestionSection ? `${activeQuestionSection.segmentId}-${activeQuestionSection.type}` : null;
-    if (currentKey === key) {
-      setActiveQuestionSection(null);
-      setAvailableQuestions([]);
-      setSelectedQuestions([]);
-      setSelectedQuestionBank('');
-      setQuestionFilters({
-        search: '',
-        level: ''
-      });
-    } else {
-      setActiveQuestionSection({
-        segmentId,
-        type
-      });
-      setAvailableQuestions([]);
-      setSelectedQuestions([]);
-      setSelectedQuestionBank('');
-      setQuestionFilters({
-        search: '',
-        level: ''
-      });
-      await Promise.all([fetchQuestionBanks(), fetchLevels()]);
-    }
-  };
-  const handleQuestionBankChange = bankId => {
-    setSelectedQuestionBank(bankId);
-    setSelectedQuestions([]);
-    if (activeQuestionSection) {
-      fetchQuestionsFromBank(bankId, activeQuestionSection.type, questionFilters);
-    }
-  };
-  const handleFilterChange = (filterName, value) => {
-    const newFilters = {
-      ...questionFilters,
-      [filterName]: value
-    };
-    setQuestionFilters(newFilters);
-    if (selectedQuestionBank && activeQuestionSection) {
-      fetchQuestionsFromBank(selectedQuestionBank, activeQuestionSection.type, newFilters);
-    }
-  };
-  const toggleQuestionSelection = questionId => {
-    setSelectedQuestions(prev => prev.includes(questionId) ? prev.filter(id => id !== questionId) : [...prev, questionId]);
-  };
-  const areAllVisibleSelected = availableQuestions.length > 0 && availableQuestions.every(q => selectedQuestions.includes(q.id));
-  const toggleSelectAllQuestions = () => {
-    if (areAllVisibleSelected) {
-      const visibleIds = new Set(availableQuestions.map(q => q.id));
-      setSelectedQuestions(prev => prev.filter(id => !visibleIds.has(id)));
-    } else {
-      setSelectedQuestions(prev => {
-        const merged = new Set(prev);
-        availableQuestions.forEach(q => merged.add(q.id));
-        return Array.from(merged);
-      });
-    }
-  };
-  const handleAddSelectedQuestions = async () => {
-    if (!activeQuestionSection || selectedQuestions.length === 0) return;
-    const {
-      segmentId,
-      type
-    } = activeQuestionSection;
-    try {
-      const endpoint = type === 'PROGRAMMING' ? `${apiBaseUrl}/api/assessment/segments/programming-questions` : `${apiBaseUrl}/api/assessment/segments/mcq-questions`;
-      for (const questionId of selectedQuestions) {
-        const body = type === 'PROGRAMMING' ? {
-          segment_id: segmentId,
-          question_id: questionId
-        } : {
-          segment_id: segmentId,
-          question_id: questionId
-        };
-        await fetch(endpoint, {
-          method: 'POST',
-          headers: getAuthHeader(),
-          body: JSON.stringify(body)
-        });
-      }
-      toast.success(`${selectedQuestions.length} questions added!`);
-      setSelectedQuestions([]);
-      fetchSegmentDetails(segmentId);
-    } catch (error) {
-      console.error('Error adding questions:', error);
-      toast.error('Failed to add questions');
+      setLevelError(error.message);
     }
   };
   const getQuestionType = question => {
@@ -565,46 +548,76 @@ function AssessmentEdit() {
     }
     return 'Unknown';
   };
-  const fetchAllQuestions = async (filters = {}) => {
-    setLoadingQuestions(true);
-    try {
-      const params = new URLSearchParams({
-        limit: '500'
-      });
-      if (filters.level) {
-        params.append('level_id', filters.level);
-      }
-      if (filters.search) {
-        params.append('search', filters.search);
-      }
-      if (filters.questionType) {
-        let questionTypeId = questionTypes?.find(e => e.name.toLowerCase() === filters.questionType.toLowerCase())?.id;
-        if (!questionTypeId) {
-          questionTypeId = questionTypes?.find(e => e.name.toLowerCase().includes(filters.questionType.toLowerCase()) || filters.questionType.toLowerCase().includes(e.name.toLowerCase()))?.id;
-        }
-        if (questionTypeId) {
-          params.append('question_type_id', questionTypeId);
-        } else {
-          params.append('question_type', filters.questionType);
-        }
-      }
-      if (filters.questionBank) {
-        params.append('question_bank_id', filters.questionBank);
-      }
-      const response = await fetch(`${apiBaseUrl}/api/questions?${params}`, {
-        headers: getAuthHeader()
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setAvailableQuestions(data.questions || []);
-      }
-    } catch (error) {
-      console.error('Error fetching all questions:', error);
-      setAvailableQuestions([]);
-    } finally {
-      setLoadingQuestions(false);
-    }
+  const pageSize = 50;
+  const selectedCount = Object.keys(selectedQuestions).length;
+  const currentPool = segments.find(segment => segment.id === currentSegmentForQuestions);
+  const existingIds = new Set([
+    ...(currentPool?.programming_questions || []).map(q => String(q.question_id)),
+    ...(currentPool?.mcq_questions || []).map(q => String(q.question_id))
+  ]);
+  const isSelectable = question => ['Programming', 'MCQ', 'Multiselect'].includes(getQuestionType(question)) && !existingIds.has(String(question.id));
+  const visibleSelectable = availableQuestions.filter(isSelectable);
+  const areAllVisibleSelected = visibleSelectable.length > 0 && visibleSelectable.every(q => selectedQuestions[q.id]);
+  const toggleQuestionSelection = question => {
+    if (pickerBusyRef.current || !isSelectable(question)) return;
+    setSelectedQuestions(prev => {
+      const next = { ...prev };
+      if (next[question.id]) delete next[question.id];
+      else next[question.id] = { id: question.id, type: getQuestionType(question) };
+      return next;
+    });
   };
+  const toggleSelectAllQuestions = () => {
+    if (pickerBusyRef.current) return;
+    setSelectedQuestions(prev => {
+      const next = { ...prev };
+      visibleSelectable.forEach(q => {
+        if (areAllVisibleSelected) delete next[q.id];
+        else next[q.id] = { id: q.id, type: getQuestionType(q) };
+      });
+      return next;
+    });
+  };
+  const updateQuestionFilter = (field, value) => {
+    questionRead.current?.abort();
+    setAvailableQuestions([]);
+    setLoadingQuestions(true);
+    setQuestionPage(0);
+    setQuestionFilters(previous => ({ ...previous, [field]: value }));
+  };
+  useEffect(() => {
+    if (!showQuestionModal) return;
+    const controller = new AbortController();
+    questionRead.current = controller;
+    setLoadingQuestions(true);
+    setQuestionError(null);
+    setAvailableQuestions([]);
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ limit: String(pageSize), offset: String(questionPage * pageSize) });
+        if (questionFilters.level) params.set('level_id', questionFilters.level);
+        if (questionFilters.search) params.set('search', questionFilters.search);
+        if (questionFilters.questionType) params.set('question_type_id', questionFilters.questionType);
+        if (questionFilters.questionBank) params.set('question_bank_id', questionFilters.questionBank);
+        const response = await fetch(`${apiBaseUrl}/api/questions?${params}`, { headers: getAuthHeader(), signal: controller.signal });
+        if (!response.ok) throw new Error('Unable to load questions');
+        const data = await response.json();
+        if (!Array.isArray(data.questions) || !Number.isFinite(Number(data.total))) throw new Error('Invalid question results');
+        if (!controller.signal.aborted) {
+          setAvailableQuestions(data.questions);
+          setQuestionTotal(Number(data.total));
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) setQuestionError(error.message);
+      } finally {
+        if (!controller.signal.aborted) setLoadingQuestions(false);
+      }
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [showQuestionModal, questionPage, questionFilters, questionRetry, apiBaseUrl, accessToken]);
   const updateQuestionInState = (segmentId, questionId, type, updates) => {
     setSegments(prevSegments => prevSegments.map(segment => {
       if (segment.id !== segmentId) return segment;
@@ -622,309 +635,187 @@ function AssessmentEdit() {
       };
     }));
   };
-  const handleToggleOverrideScore = async (segmentId, questionId, type, enabled) => {
-    const key = `${segmentId}-${questionId}-${type}`;
-    setLocalOverrides(prev => ({
-      ...prev,
-      [key]: enabled
-    }));
-    const updates = enabled ? {
-      weightage_override: 1,
-      positive_marks: 0,
-      negative_marks: 0,
-      neutral_marks: 0
-    } : {
-      weightage_override: null,
-      positive_marks: null,
-      negative_marks: null,
-      neutral_marks: null
-    };
-    updateQuestionInState(segmentId, questionId, type, updates);
-    if (enabled) {
-      setLocalMarks(prev => ({
-        ...prev,
-        [`${segmentId}-${questionId}-${type}-positive`]: '0',
-        [`${segmentId}-${questionId}-${type}-negative`]: '0',
-        [`${segmentId}-${questionId}-${type}-neutral`]: '0'
-      }));
-    } else {
-      setLocalMarks(prev => {
-        const newState = {
-          ...prev
-        };
-        delete newState[`${segmentId}-${questionId}-${type}-positive`];
-        delete newState[`${segmentId}-${questionId}-${type}-negative`];
-        delete newState[`${segmentId}-${questionId}-${type}-neutral`];
-        return newState;
-      });
-    }
-    try {
-      const endpoint = type === 'PROGRAMMING' ? `${apiBaseUrl}/api/assessment/segments/programming-questions/${segmentId}/${questionId}` : `${apiBaseUrl}/api/assessment/segments/mcq-questions/${segmentId}/${questionId}`;
-      const payload = enabled ? {
-        weightage_override: 1,
-        positive_marks: 0,
-        negative_marks: 0,
-        neutral_marks: 0
-      } : {
-        weightage_override: null
-      };
-      const response = await fetch(endpoint, {
-        method: 'PATCH',
-        headers: getAuthHeader(),
-        body: JSON.stringify(payload)
-      });
-      if (!response.ok) throw new Error('Failed to update override score');
-      setLocalOverrides(prev => {
-        const newState = {
-          ...prev
-        };
-        delete newState[key];
-        return newState;
-      });
-    } catch (error) {
-      console.error('Error toggling override score:', error);
-      toast.error('Failed to update override score');
-      const question = type === 'PROGRAMMING' ? segments.find(s => s.id === segmentId)?.programming_questions?.find(q => q.programming_question_id === questionId) : segments.find(s => s.id === segmentId)?.mcq_questions?.find(q => q.mcq_question_id === questionId);
-      if (question) {
-        const originalOverride = question.weightage_override !== null && question.weightage_override !== undefined;
-        setLocalOverrides(prev => ({
-          ...prev,
-          [key]: originalOverride
-        }));
-        updateQuestionInState(segmentId, questionId, type, {
-          weightage_override: question.weightage_override,
-          positive_marks: question.positive_marks,
-          negative_marks: question.negative_marks,
-          neutral_marks: question.neutral_marks
-        });
-      }
-    }
-  };
-  const handleMarksInputChange = (segmentId, questionId, type, markType, value) => {
-    const key = `${segmentId}-${questionId}-${type}-${markType}`;
-    setLocalMarks(prev => ({
-      ...prev,
-      [key]: value
-    }));
-  };
-  const handleUpdateMarks = async (segmentId, questionId, type, markType, value) => {
-    const key = `${segmentId}-${questionId}-${type}-${markType}`;
-    const numValue = value ? parseFloat(value) : null;
-    updateQuestionInState(segmentId, questionId, type, {
-      [`${markType}_marks`]: numValue
+  const saveMarks = async (row, changes) => {
+    if (!mounted.current || String(assessment?.id) !== id) throw new Error('Assessment changed');
+    const resource = row.type === 'PROGRAMMING' ? 'programming-questions' : 'mcq-questions';
+    const response = await fetch(`${apiBaseUrl}/api/assessment/segments/${resource}/${row.segmentId}/${row.questionId}`, {
+      method: 'PATCH',
+      headers: getAuthHeader(),
+      body: JSON.stringify(changes)
     });
+    if (!response.ok) throw new Error('Failed to save marks');
+  };
+  const writeMarks = (row, patch, options) => queueMarks(row, patch, saveMarks, options);
+  const commitMarks = (row, changes) => {
+    if (mounted.current && Object.keys(changes).length) {
+      updateQuestionInState(row.segmentId, row.questionId, row.type, changes);
+    }
+  };
+  const handleToggleOverrideScore = async (row, enabled) => {
+    if (bulkBusy[row.segmentId] || toggling[row.key]) return;
+    setToggling(prev => ({ ...prev, [row.key]: true }));
     try {
-      const endpoint = type === 'PROGRAMMING' ? `${apiBaseUrl}/api/assessment/segments/programming-questions/${segmentId}/${questionId}` : `${apiBaseUrl}/api/assessment/segments/mcq-questions/${segmentId}/${questionId}`;
-      const payload = {
-        [`${markType}_marks`]: numValue
-      };
-      const response = await fetch(endpoint, {
-        method: 'PATCH',
-        headers: getAuthHeader(),
-        body: JSON.stringify(payload)
-      });
-      if (!response.ok) throw new Error('Failed to update marks');
-      setLocalMarks(prev => {
-        const newState = {
-          ...prev
-        };
-        delete newState[key];
-        return newState;
-      });
-    } catch (error) {
-      console.error('Error updating marks:', error);
-      toast.error('Failed to update marks');
-      const question = type === 'PROGRAMMING' ? segments.find(s => s.id === segmentId)?.programming_questions?.find(q => q.programming_question_id === questionId) : segments.find(s => s.id === segmentId)?.mcq_questions?.find(q => q.mcq_question_id === questionId);
-      if (question) {
-        updateQuestionInState(segmentId, questionId, type, {
-          [`${markType}_marks`]: question[`${markType}_marks`]
-        });
-        setLocalMarks(prev => ({
-          ...prev,
-          [key]: question[`${markType}_marks`] || ''
-        }));
-      }
+      const action = enabled ? 'Enable' : 'Disable';
+      if (!await confirm({
+        title: `${action} score override?`,
+        message: `${action} the score override for ${row.label}? Saved mark values will be kept.`,
+        confirmText: action
+      })) return;
+      commitMarks(row, await writeMarks(row, { weightage_override: enabled ? 1 : null }));
+    } catch {
+      if (mounted.current) toast.error(`Could not change override for ${row.label}`);
+    } finally {
+      if (mounted.current) setToggling(prev => ({ ...prev, [row.key]: false }));
     }
   };
-  const getMarksValue = (segmentId, questionId, type, markType, question) => {
-    const key = `${segmentId}-${questionId}-${type}-${markType}`;
-    if (localMarks.hasOwnProperty(key)) {
-      return localMarks[key];
+  const handleMarkBlur = async (row, name, invalid) => {
+    const key = `${row.key}-${name}`;
+    const draftMark = localMarks[key];
+    if (!draftMark && !invalid) return;
+    try {
+      if (invalid) return toast.error('Enter a valid number for marks.');
+      const patch = enteredMarks({ [name]: draftMark.value });
+      if (Object.keys(patch).length) commitMarks(row, await writeMarks(row, patch));
+    } catch {
+      if (mounted.current) toast.error(`Could not save ${name} marks for ${row.label}`);
+    } finally {
+      if (mounted.current) setLocalMarks(prev => {
+        if (prev[key] !== draftMark) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
     }
-    const overrideKey = `${segmentId}-${questionId}-${type}`;
-    const isOverrideEnabled = localOverrides[overrideKey] !== undefined ? localOverrides[overrideKey] : question?.weightage_override !== null && question?.weightage_override !== undefined;
-    if (isOverrideEnabled && (question?.[`${markType}_marks`] === null || question?.[`${markType}_marks`] === undefined)) {
-      return '0';
-    }
-    return question?.[`${markType}_marks`] || '';
   };
-  const getOverrideEnabled = (segmentId, questionId, type, question) => {
-    const key = `${segmentId}-${questionId}-${type}`;
-    if (localOverrides.hasOwnProperty(key)) {
-      return localOverrides[key];
-    }
-    return question?.weightage_override !== null && question?.weightage_override !== undefined;
+  const renderMarks = row => {
+    const { question, key, segmentId } = row;
+    const enabled = overrideEnabled(question);
+    const disabled = !!(bulkBusy[segmentId] || toggling[key]);
+    const label = question.name || question.question_text || row.label;
+    return <>
+      <td>
+        <Toggle aria-label={`Override score for ${label}`} disabled={disabled} checked={enabled}
+          onChange={checked => handleToggleOverrideScore(row, checked)} size="small" />
+      </td>
+      <td>
+        {enabled ? <div className={styles.marksInputs}>
+          {markFields.map(([name, title, placeholder]) => {
+            const field = `${key}-${name}`;
+            return <input key={field} type="number" step="any" disabled={disabled}
+              aria-label={`${title} marks for ${label}`} placeholder={placeholder}
+              value={localMarks[field]?.value ?? question[`${name}_marks`] ?? ''}
+              onChange={event => {
+                const value = event.target.value;
+                setLocalMarks(prev => ({ ...prev, [field]: { value } }));
+              }}
+              onBlur={event => handleMarkBlur(row, name, event.target.validity.badInput)}
+              className={styles.markInput} />;
+          })}
+        </div> : <span className={styles.defaultMarks}>{question.default_weightage ?? 1} pts</span>}
+      </td>
+    </>;
   };
   const handleViewQuestion = (questionId, type) => {
     const returnPath = encodeURIComponent(`/admin/assessments/${id}/edit?tab=segments`);
     window.open(`/admin/questions/list/${questionId}/edit?returnTo=${returnPath}`, '_blank');
   };
-  const handleBulkApplyMarks = async segmentId => {
-    const marks = bulkMarks[segmentId];
-    if (!marks) return;
-    const segment = segments.find(s => s.id === segmentId);
-    if (!segment) return;
-    const allQuestions = [...(segment.programming_questions || []).map(q => ({
-      ...q,
-      type: 'PROGRAMMING',
-      questionId: q.programming_question_id
-    })), ...(segment.mcq_questions || []).map(q => ({
-      ...q,
-      type: 'MCQ',
-      questionId: q.mcq_question_id
-    }))];
-    if (allQuestions.length === 0) {
-      toast.info('No questions in this segment');
-      return;
-    }
-    const questionsNeedingOverride = allQuestions.filter(q => {
-      const overrideKey = `${segmentId}-${q.questionId}-${q.type}`;
-      const isOverrideEnabled = localOverrides[overrideKey] !== undefined ? localOverrides[overrideKey] : q.weightage_override !== null && q.weightage_override !== undefined;
-      return !isOverrideEnabled;
-    });
-    for (const q of questionsNeedingOverride) {
-      const overrideKey = `${segmentId}-${q.questionId}-${q.type}`;
-      setLocalOverrides(prev => ({
-        ...prev,
-        [overrideKey]: true
-      }));
-      updateQuestionInState(segmentId, q.questionId, q.type, {
-        weightage_override: 1,
-        positive_marks: parseFloat(marks.positive) || 0,
-        negative_marks: parseFloat(marks.negative) || 0,
-        neutral_marks: parseFloat(marks.neutral) || 0
-      });
-    }
-    for (const q of allQuestions) {
-      updateQuestionInState(segmentId, q.questionId, q.type, {
-        weightage_override: 1,
-        positive_marks: marks.positive ? parseFloat(marks.positive) : null,
-        negative_marks: marks.negative ? parseFloat(marks.negative) : null,
-        neutral_marks: marks.neutral ? parseFloat(marks.neutral) : null
-      });
-      setLocalMarks(prev => ({
-        ...prev,
-        [`${segmentId}-${q.questionId}-${q.type}-positive`]: marks.positive || '',
-        [`${segmentId}-${q.questionId}-${q.type}-negative`]: marks.negative || '',
-        [`${segmentId}-${q.questionId}-${q.type}-neutral`]: marks.neutral || ''
-      }));
-    }
+  const handleBulkApplyMarks = async segment => {
+    const segmentId = segment.id;
+    if (bulkBusy[segmentId] || segment.question_source === 'BANK') return;
+    const loadedSegment = !Array.isArray(segment.programming_questions) || !Array.isArray(segment.mcq_questions) ? await fetchSegmentDetails(segmentId) : segment;
+    if (!loadedSegment) return;
+    const rows = [
+      ...(loadedSegment.programming_questions || []).map(q => markRow(segmentId, 'PROGRAMMING', q)),
+      ...(loadedSegment.mcq_questions || []).map(q => markRow(segmentId, 'MCQ', q))
+    ];
+    if (!rows.length) return toast.info('No questions in this segment');
+    if (rows.some(row => toggling[row.key])) return toast.info('Wait for score overrides to finish saving.');
+    setBulkBusy(prev => ({ ...prev, [segmentId]: true }));
     try {
-      const updatePromises = allQuestions.map(async q => {
-        const endpoint = q.type === 'PROGRAMMING' ? `${apiBaseUrl}/api/assessment/segments/programming-questions/${segmentId}/${q.questionId}` : `${apiBaseUrl}/api/assessment/segments/mcq-questions/${segmentId}/${q.questionId}`;
-        const payload = {
-          weightage_override: 1,
-          positive_marks: marks.positive ? parseFloat(marks.positive) : null,
-          negative_marks: marks.negative ? parseFloat(marks.negative) : null,
-          neutral_marks: marks.neutral ? parseFloat(marks.neutral) : null
-        };
-        const response = await fetch(endpoint, {
-          method: 'PATCH',
-          headers: getAuthHeader(),
-          body: JSON.stringify(payload)
-        });
-        if (!response.ok) throw new Error(`Failed to update question ${q.questionId}`);
-        return true;
-      });
-      await Promise.all(updatePromises);
-      setLocalMarks(prev => {
-        const newState = {
-          ...prev
-        };
-        allQuestions.forEach(q => {
-          delete newState[`${segmentId}-${q.questionId}-${q.type}-positive`];
-          delete newState[`${segmentId}-${q.questionId}-${q.type}-negative`];
-          delete newState[`${segmentId}-${q.questionId}-${q.type}-neutral`];
-        });
-        return newState;
-      });
-      allQuestions.forEach(q => {
-        const overrideKey = `${segmentId}-${q.questionId}-${q.type}`;
-        setLocalOverrides(prev => {
-          const newState = {
-            ...prev
-          };
-          delete newState[overrideKey];
-          return newState;
-        });
-      });
-      toast.success(`Applied marks to ${allQuestions.length} question(s)`);
+      const patch = enteredMarks(bulkMarks[segmentId]);
+      if (!Object.keys(patch).length) return;
+      const results = await applyBulkMarks(rows, patch, confirm, writeMarks);
+      if (!results || !mounted.current) return;
+      const failures = [];
+      for (const result of results) {
+        if (result.status === 'fulfilled') commitMarks(result.row, result.value);
+        else failures.push(result.row.label);
+      }
+      if (failures.length) {
+        toast.error(`Failed to save marks for ${failures.join(', ')}`, { autoClose: false });
+        await fetchSegmentDetails(segmentId);
+      } else {
+        toast.success(`Applied marks to ${rows.length} question(s)`);
+        setBulkMarks(prev => ({ ...prev, [segmentId]: {} }));
+      }
     } catch (error) {
-      console.error('Error applying bulk marks:', error);
-      toast.error('Failed to apply marks to some questions');
-      fetchAssessment();
+      if (mounted.current) toast.error(error.message);
+    } finally {
+      if (mounted.current) setBulkBusy(prev => ({ ...prev, [segmentId]: false }));
     }
   };
-  const handleOpenQuestionModal = async segmentId => {
+  const closeQuestionModal = () => {
+    if (pickerBusyRef.current) return;
+    questionRead.current?.abort();
+    setShowQuestionModal(false);
+    setSelectedQuestions({});
+    setAvailableQuestions([]);
+    setQuestionPage(0);
+    setQuestionTotal(0);
+    setQuestionError(null);
+    setCurrentSegmentForQuestions(null);
+  };
+  const handleOpenQuestionModal = segmentId => {
     setCurrentSegmentForQuestions(segmentId);
+    setSelectedQuestions({});
+    setAvailableQuestions([]);
+    setQuestionPage(0);
+    setQuestionTotal(0);
+    setQuestionFilters({ search: '', level: '', questionType: '', questionBank: '' });
+    setLoadingQuestions(true);
     setShowQuestionModal(true);
-    setSelectedQuestions([]);
-    setQuestionFilters({
-      search: '',
-      level: '',
-      questionType: '',
-      questionBank: ''
-    });
-    await Promise.all([fetchQuestionBanks(), fetchLevels()]);
-    await fetchAllQuestions({});
+    fetchQuestionBanks();
+    fetchLevels();
   };
   const handleAddQuestionsFromModal = async () => {
-    if (!currentSegmentForQuestions || selectedQuestions.length === 0) return;
+    if (!currentSegmentForQuestions || !selectedCount || pickerBusyRef.current || !startSegmentWrite()) return;
+    pickerBusyRef.current = true;
+    setPickerBusy(true);
+    const selected = Object.values(selectedQuestions);
+    const confirmed = new Set();
     try {
-      const programmingQuestions = [];
-      const mcqQuestions = [];
-      for (const questionId of selectedQuestions) {
-        const question = availableQuestions.find(q => q.id === questionId);
-        if (question) {
-          const questionType = getQuestionType(question).toLowerCase();
-          if (questionType === 'programming') {
-            programmingQuestions.push(questionId);
-          } else if (questionType === 'mcq' || questionType === 'multiselect') {
-            mcqQuestions.push(questionId);
-          }
+      for (const question of selected) {
+        try {
+          const resource = question.type === 'Programming' ? 'programming-questions' : 'mcq-questions';
+          const response = await fetch(`${apiBaseUrl}/api/assessment/segments/${resource}`, {
+            method: 'POST',
+            headers: getAuthHeader(),
+            body: JSON.stringify({ segment_id: currentSegmentForQuestions, question_id: question.id })
+          });
+          if (response.ok) confirmed.add(String(question.id));
+        } catch (error) {
+          console.error('Error adding question:', error);
         }
       }
-      if (programmingQuestions.length > 0) {
-        const response = await fetch(`${apiBaseUrl}/api/assessment/segments/programming-questions`, {
-          method: 'POST',
-          headers: getAuthHeader(),
-          body: JSON.stringify({
-            assessment_segment_id: currentSegmentForQuestions,
-            programming_question_ids: programmingQuestions
-          })
-        });
-        if (!response.ok) throw new Error('Failed to add programming questions');
+      const details = await fetchSegmentDetails(currentSegmentForQuestions);
+      const membership = new Set([
+        ...(details?.programming_questions || []).map(q => String(q.question_id)),
+        ...(details?.mcq_questions || []).map(q => String(q.question_id))
+      ]);
+      selected.forEach(q => { if (membership.has(String(q.id))) confirmed.add(String(q.id)); });
+      setSelectedQuestions(Object.fromEntries(selected.filter(q => !confirmed.has(String(q.id))).map(q => [q.id, q])));
+      const remaining = selected.length - confirmed.size;
+      if (confirmed.size) toast.success(`${confirmed.size} selected question(s) confirmed in segment`);
+      if (remaining) toast.error(`${remaining} question(s) could not be confirmed. Retry the remaining selection.`);
+      await fetchAssessment();
+      if (!remaining) {
+        pickerBusyRef.current = false;
+        closeQuestionModal();
       }
-      if (mcqQuestions.length > 0) {
-        const response = await fetch(`${apiBaseUrl}/api/assessment/segments/mcq-questions`, {
-          method: 'POST',
-          headers: getAuthHeader(),
-          body: JSON.stringify({
-            assessment_segment_id: currentSegmentForQuestions,
-            mcq_question_ids: mcqQuestions
-          })
-        });
-        if (!response.ok) throw new Error('Failed to add MCQ questions');
-      }
-      toast.success(`Added ${selectedQuestions.length} question(s) successfully!`);
-      setShowQuestionModal(false);
-      setSelectedQuestions([]);
-      setTimeout(() => {
-        fetchAssessment();
-      }, 300);
-    } catch (error) {
-      console.error('Error adding questions:', error);
-      toast.error('Failed to add questions');
+    } finally {
+      pickerBusyRef.current = false;
+      setPickerBusy(false);
+      finishSegmentWrite();
     }
   };
   const handleRemoveQuestion = async (segmentId, questionId, type) => {
@@ -933,7 +824,7 @@ function AssessmentEdit() {
       message: 'Remove this question from the segment?',
       confirmText: 'Remove'
     });
-    if (!ok) return;
+    if (!ok || !startSegmentWrite()) return;
     try {
       const endpoint = type === 'PROGRAMMING' ? `${apiBaseUrl}/api/assessment/segments/${segmentId}/programming-questions/${questionId}` : `${apiBaseUrl}/api/assessment/segments/${segmentId}/mcq-questions/${questionId}`;
       const response = await fetch(endpoint, {
@@ -942,31 +833,44 @@ function AssessmentEdit() {
       });
       if (!response.ok) throw new Error('Failed to remove question');
       toast.success('Question removed!');
-      fetchSegmentDetails(segmentId);
+      const key = type === 'PROGRAMMING' ? 'programming_questions' : 'mcq_questions';
+      const idKey = type === 'PROGRAMMING' ? 'programming_question_id' : 'mcq_question_id';
+      segmentReads.current.get(segmentId)?.abort();
+      setSegments(prev => prev.map(segment => segment.id === segmentId ? {
+        ...segment, [key]: segment[key]?.filter(q => q[idKey] !== questionId)
+      } : segment));
+      await fetchSegmentDetails(segmentId);
     } catch (error) {
       console.error('Error removing question:', error);
       toast.error('Failed to remove question');
-    }
+    } finally { finishSegmentWrite(); }
   };
   const fetchSegmentDetails = async segmentId => {
+    segmentReads.current.get(segmentId)?.abort();
+    const controller = new AbortController();
+    segmentReads.current.set(segmentId, controller);
+    setSegmentReadStatus(prev => ({ ...prev, [segmentId]: 'loading' }));
     try {
       const response = await fetch(`${apiBaseUrl}/api/assessment/segments/${segmentId}`, {
-        headers: getAuthHeader()
+        headers: getAuthHeader(), signal: controller.signal
       });
-      if (response.ok) {
-        const data = await response.json();
-        setSegments(prev => prev.map(s => s.id === segmentId ? data : s));
-      }
+      if (!response.ok) throw new Error('Unable to load segment questions');
+      const data = await response.json();
+      if (!Array.isArray(data.programming_questions) || !Array.isArray(data.mcq_questions)) throw new Error('Invalid segment questions');
+      if (controller.signal.aborted || !mounted.current) return null;
+      setSegments(prev => prev.map(s => s.id === segmentId ? { ...s, ...data } : s));
+      setSegmentReadStatus(prev => ({ ...prev, [segmentId]: 'ready' }));
+      return data;
     } catch (error) {
-      console.error('Error fetching segment details:', error);
+      if (!controller.signal.aborted && mounted.current) setSegmentReadStatus(prev => ({ ...prev, [segmentId]: 'error' }));
+      return null;
     }
   };
-  const toggleSegmentExpand = async segmentId => {
-    if (expandedSegment === segmentId) {
-      setExpandedSegment(null);
-    } else {
-      await fetchSegmentDetails(segmentId);
+  const toggleSegmentExpand = segmentId => {
+    if (expandedSegment === segmentId) setExpandedSegment(null);
+    else {
       setExpandedSegment(segmentId);
+      fetchSegmentDetails(segmentId);
     }
   };
   const formatDuration = seconds => {
@@ -975,9 +879,6 @@ function AssessmentEdit() {
     const minutes = Math.floor(seconds % 3600 / 60);
     if (hours > 0) return `${hours}h ${minutes}m`;
     return `${minutes} min`;
-  };
-  const isQuestionSectionActive = (segmentId, type) => {
-    return activeQuestionSection?.segmentId === segmentId && activeQuestionSection?.type === type;
   };
   if (loading) {
     return <PageContent className={styles.assessmentEditPage} view="AssessmentEdit">
@@ -995,69 +896,61 @@ function AssessmentEdit() {
         </div>
       </PageContent>;
   }
-  return <PageContent className={styles.assessmentEditPage} view="AssessmentEdit" backAction={<ActionButton variant="secondary" className={styles.backBtn} onClick={() => navigate('/admin/assessments/management')}>
+  return <PageContent className={styles.assessmentEditPage} view="AssessmentEdit" title={assessment.title} backAction={<ActionButton variant="secondary" className={styles.backBtn} disabled={detailsBusy} onClick={() => requestAction(() => navigate('/admin/assessments/management'))}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
               <path d="M19 12H5M12 19l-7-7 7-7" />
             </svg>
           </ActionButton>}>
-      <Toolbar className="cz-context-bar"><div className={styles.headerLeft}><div><span className={styles.assessmentId}>{assessment.unique_id}</span><strong>{assessment.title}</strong></div></div><div className={styles.headerActions}><span className={`${styles.statusBadge} ${styles[assessment.status.toLowerCase()]}`}>{assessment.status}</span><Button variant="outline" onClick={() => navigate(`/admin/assessments/${id}/configurations`)}>
+      <Toolbar className="cz-context-bar"><div className={styles.headerLeft}><div><span className={styles.assessmentId}>{assessment.unique_id}</span><span className={`${styles.statusBadge} ${styles[assessment.status.toLowerCase()]}`}>{assessment.status}</span></div></div><div className={styles.headerActions}><Button variant="outline" disabled={detailsBusy} onClick={() => requestAction(() => navigate(`/admin/assessments/${id}/configurations`))}>
             Configurations
-          </Button><Button variant="outline" onClick={handleDuplicateAssessment}>
+          </Button><Button variant="outline" disabled={detailsBusy} onClick={() => requestAction(handleDuplicateAssessment)}>
             Duplicate
-          </Button>{assessment.status === 'PUBLISHED' && <Button variant="outline" onClick={handleArchiveAssessment}>
+          </Button>{assessment.status === 'PUBLISHED' && <Button variant="outline" disabled={detailsBusy} onClick={() => requestAction(handleArchiveAssessment)}>
               Archive
-            </Button>}{assessment.status === 'DRAFT' && <Button variant="primary" onClick={() => setShowPublishConfirm(true)} disabled={publishing}>
+            </Button>}{assessment.status === 'DRAFT' && <Button variant="primary" onClick={() => requestAction(() => setShowPublishConfirm(true))} disabled={publishDisabled} title={publishIssue || undefined}>
               Publish
-            </Button>}<Button variant="danger" onClick={handleDeleteAssessment}>
+            </Button>}<Button variant="danger" disabled={detailsBusy} onClick={() => requestAction(handleDeleteAssessment)}>
             Delete
           </Button></div></Toolbar>
 
-      <div className={styles.tabs}>
+      <nav className={styles.tabs} aria-label="Assessment editing areas">
         <button className={`${styles.tab} ${activeTab === 'details' ? styles.active : ''}`} aria-pressed={activeTab === 'details'} onClick={() => setActiveTab('details')}>
           Details
         </button>
         <button className={`${styles.tab} ${activeTab === 'segments' ? styles.active : ''}`} aria-pressed={activeTab === 'segments'} onClick={() => setActiveTab('segments')}>
           Segments ({segments.length})
         </button>
-      </div>
+      </nav>
 
-      {activeTab === 'details' && <div className={styles.tabContent}>
-          <div className={styles.detailsForm}>
+      {activeTab === 'details' && <div className={`${styles.tabContent} assessment-edit-details`}>
+          <section className={styles.detailsForm} aria-labelledby="assessment-details-heading">
+            <h2 id="assessment-details-heading">Assessment details</h2>
             <FieldGroup className={styles.formGroup}>
-              <label>Assessment Title</label>
-              <input type="text" value={formData.title} onChange={e => setFormData({
-            ...formData,
-            title: e.target.value
-          })} placeholder="Enter assessment title" />
+              <label htmlFor="assessment-title">Assessment Title</label>
+              <input id="assessment-title" type="text" disabled={detailsBusy} value={formData.title} onChange={e => editDetail('title', e.target.value)} placeholder="Enter assessment title" />
             </FieldGroup>
 
             <FieldGroup className={styles.formGroup}>
-              <label>Description</label>
-              <textarea value={formData.description} onChange={e => setFormData({
-            ...formData,
-            description: e.target.value
-          })} placeholder="Enter assessment description" rows="4" />
+              <label htmlFor="assessment-description">Description</label>
+              <textarea id="assessment-description" disabled={detailsBusy} value={formData.description} onChange={e => editDetail('description', e.target.value)} placeholder="Enter assessment description" rows="4" />
             </FieldGroup>
 
             <FieldRow className={styles.formRow}>
               <FieldGroup className={styles.formGroup}>
-                <label>Institution</label>
-                <select value={formData.institution_id} onChange={e => setFormData({
-              ...formData,
-              institution_id: e.target.value
-            })}>
+                <label htmlFor="assessment-institution">Institution</label>
+                {ownInstitution !== null ? <input id="assessment-institution" aria-label="Institution" readOnly value={ownInstitution} /> : <select id="assessment-institution" disabled={detailsBusy} value={formData.institution_id} onChange={e => editDetail('institution_id', e.target.value)}>
                   <option value="">Select Institution</option>
                   {institutions.map(inst => <option key={inst.id} value={inst.id}>{inst.name}</option>)}
-                </select>
+                </select>}
               </FieldGroup>
             </FieldRow>
 
             <div className={styles.formActions}>
-              <Button variant="primary" onClick={handleSaveDetails}>Save Changes</Button>
+              <Button variant="primary" disabled={detailsBusy} onClick={handleSaveDetails}>Save Changes</Button>
             </div>
-          </div>
+          </section>
 
-          <div className={styles.statsGrid}>
+          <aside className={styles.statsGrid} aria-label="Assessment summary">
             <div className={styles.statCard}>
               <span className={styles.statValue}>{segments.length}</span>
               <span className={styles.statLabel}>Segments</span>
@@ -1074,13 +967,13 @@ function AssessmentEdit() {
               <span className={styles.statValue}>{assessment.statistics?.total_users || 0}</span>
               <span className={styles.statLabel}>Total Users</span>
             </div>
-          </div>
+          </aside>
         </div>}
 
       {activeTab === 'segments' && <div className={styles.tabContent}>
           <div className={styles.segmentsHeader}>
-            <h3>Assessment Segments</h3>
-            <Button variant="primary" onClick={handleAddSegment}>
+            <h2>Assessment Segments</h2>
+            <Button variant="primary" disabled={segmentBusy} onClick={handleAddSegment}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="18" height="18">
                 <path d="M12 5v14M5 12h14" />
               </svg>
@@ -1090,71 +983,60 @@ function AssessmentEdit() {
 
           {segments.length === 0 ? <div className={styles.emptySegments}>
               <p>No segments added yet. Add segments to build your assessment structure.</p>
-              <Button variant="primary" onClick={handleAddSegment}>Add First Segment</Button>
+              <Button variant="primary" disabled={segmentBusy} onClick={handleAddSegment}>Add First Segment</Button>
             </div> : <div className={styles.segmentsList}>
               {segments.map((segment, index) => <div key={segment.id} className={`${styles.segmentCard} ${expandedSegment === segment.id ? styles.expanded : ''}`}>
                   <div className={styles.segmentHeader} onClick={() => toggleSegmentExpand(segment.id)}>
                     <div className={styles.segmentOrder}>{index + 1}</div>
                     <div className={styles.segmentInfo}>
                       <div className={styles.segmentTitleRow}>
-                        <h4><button type="button" className="cz-disclosure-title" aria-expanded={expandedSegment === segment.id} onClick={event => { event.stopPropagation(); toggleSegmentExpand(segment.id) }}>{segment.name}</button></h4>
+                        <h3><button type="button" className="cz-disclosure-title" aria-expanded={expandedSegment === segment.id} onClick={event => { event.stopPropagation(); toggleSegmentExpand(segment.id) }}>{segment.name}</button></h3>
                         {}
-                        <div className={styles.bulkMarksSection} onClick={e => e.stopPropagation()}>
+                        {segment.question_source !== 'BANK' && <div className={styles.bulkMarksSection} onClick={e => e.stopPropagation()}>
                           <span className={styles.bulkMarksLabel}>Bulk:</span>
                           <div className={styles.bulkMarksInputs}>
-                            <input type="number" placeholder="+ve" value={bulkMarks[segment.id]?.positive || ''} onChange={e => setBulkMarks(prev => ({
-                      ...prev,
-                      [segment.id]: {
-                        ...prev[segment.id],
-                        positive: e.target.value
-                      }
-                    }))} className={styles.bulkMarkInput} title="Positive marks" />
-                            <input type="number" placeholder="-ve" value={bulkMarks[segment.id]?.negative || ''} onChange={e => setBulkMarks(prev => ({
-                      ...prev,
-                      [segment.id]: {
-                        ...prev[segment.id],
-                        negative: e.target.value
-                      }
-                    }))} className={styles.bulkMarkInput} title="Negative marks" />
-                            <input type="number" placeholder="Neutral" value={bulkMarks[segment.id]?.neutral || ''} onChange={e => setBulkMarks(prev => ({
-                      ...prev,
-                      [segment.id]: {
-                        ...prev[segment.id],
-                        neutral: e.target.value
-                      }
-                    }))} className={styles.bulkMarkInput} title="Neutral marks" />
+                            {markFields.map(([name, title, placeholder]) => <input key={name} type="number" step="any"
+                              disabled={!!bulkBusy[segment.id]} placeholder={placeholder}
+                              title={`${title} marks`} aria-label={`Bulk ${name} marks for ${segment.name}`}
+                              value={bulkMarks[segment.id]?.[name] ?? ''}
+                              onChange={event => {
+                                const value = event.target.value;
+                                setBulkMarks(prev => ({ ...prev, [segment.id]: { ...prev[segment.id], [name]: value } }));
+                              }} className={styles.bulkMarkInput} />)}
                           </div>
-                          <Button variant="secondary" size="small" onClick={() => handleBulkApplyMarks(segment.id)} disabled={!bulkMarks[segment.id]?.positive && !bulkMarks[segment.id]?.negative && !bulkMarks[segment.id]?.neutral} className={styles.applyToAllBtn}>
+                          <Button variant="secondary" size="small" onClick={() => handleBulkApplyMarks(segment)}
+                            disabled={bulkBusy[segment.id] || !markFields.some(([name]) => bulkMarks[segment.id]?.[name])}
+                            className={styles.applyToAllBtn}>
                             Apply to All
                           </Button>
-                        </div>
+                        </div>}
                       </div>
                       <div className={styles.segmentMeta}>
                         <span>{formatDuration(segment.segment_duration)}</span>
                         <span>•</span>
-                        <span>{segment.programming_question_count || 0} coding</span>
+                        <span>{segment.programming_questions?.length ?? segment.programming_question_count ?? 0} coding</span>
                         <span>•</span>
-                        <span>{segment.mcq_question_count || 0} MCQ</span>
+                        <span>{segment.mcq_questions?.length ?? segment.mcq_question_count ?? 0} MCQ</span>
                       </div>
                     </div>
                     <div className={styles.segmentActions} onClick={e => e.stopPropagation()}>
-                      <ActionButton variant="secondary" className={styles.actionBtn} onClick={() => handleReorderSegment(segment.id, 'up')} disabled={index === 0} title="Move Up">
+                      <ActionButton variant="secondary" className={styles.actionBtn} onClick={() => handleReorderSegment(segment.id, 'up')} disabled={segmentBusy || index === 0} title="Move Up">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                           <path d="M18 15l-6-6-6 6" />
                         </svg>
                       </ActionButton>
-                      <ActionButton variant="secondary" className={styles.actionBtn} onClick={() => handleReorderSegment(segment.id, 'down')} disabled={index === segments.length - 1} title="Move Down">
+                      <ActionButton variant="secondary" className={styles.actionBtn} onClick={() => handleReorderSegment(segment.id, 'down')} disabled={segmentBusy || index === segments.length - 1} title="Move Down">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                           <path d="M6 9l6 6 6-6" />
                         </svg>
                       </ActionButton>
-                      <ActionButton variant="secondary" className={styles.actionBtn} onClick={() => handleEditSegment(segment)} title="Edit">
+                      <ActionButton variant="secondary" className={styles.actionBtn} disabled={segmentBusy} onClick={() => handleEditSegment(segment)} title="Edit">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                           <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                           <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                         </svg>
                       </ActionButton>
-                      <ActionButton variant="danger" className={`${styles.actionBtn} ${styles.delete}`} onClick={() => handleDeleteSegment(segment.id)} title="Delete">
+                      <ActionButton variant="danger" className={`${styles.actionBtn} ${styles.delete}`} disabled={segmentBusy} onClick={() => handleDeleteSegment(segment.id)} title="Delete">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                           <polyline points="3 6 5 6 21 6" />
                           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -1169,6 +1051,8 @@ function AssessmentEdit() {
                   </div>
 
                   {expandedSegment === segment.id && <div className={styles.segmentContent}>
+                      {segmentReadStatus[segment.id] === 'loading' && <p role="status">Loading segment questions…</p>}
+                      {segmentReadStatus[segment.id] === 'error' && <p role="alert">Could not refresh segment questions. <Button onClick={() => fetchSegmentDetails(segment.id)}>Retry</Button></p>}
                       {segment.description && <p className={styles.segmentDescription}>{segment.description}</p>}
 
                       <div className={styles.segmentSettings}>
@@ -1188,14 +1072,14 @@ function AssessmentEdit() {
                         </div> : <div className={styles.questionsSection}>
                         <div className={styles.questionsHeader}>
                           <h5>Questions ({(segment.programming_questions?.length || 0) + (segment.mcq_questions?.length || 0)})</h5>
-                          <Button variant="primary" size="small" onClick={() => handleOpenQuestionModal(segment.id)}>
+                          <Button variant="primary" size="small" disabled={segmentBusy} onClick={() => handleOpenQuestionModal(segment.id)}>
                             + Add Question
                           </Button>
                         </div>
 
                         {}
                         {(segment.programming_questions?.length || 0) + (segment.mcq_questions?.length || 0) > 0 ? <div className={styles.questionsTableWrapper}>
-                            <Table aria-label="Assessment Edit" stickyActions className={styles.segmentQuestionsTable}>
+                            <Table aria-label="Assessment questions" stickyActions className={styles.segmentQuestionsTable}>
                               <thead>
                                 <tr>
                                   <th style={{
@@ -1225,32 +1109,22 @@ function AssessmentEdit() {
                               <tbody>
                                 {segment.programming_questions?.map((q, qi) => {
                       const questionIndex = qi + 1;
-                      const overrideEnabled = getOverrideEnabled(segment.id, q.programming_question_id, 'PROGRAMMING', q);
                       return <tr key={`prog-${q.id}`}>
                                       <td>{questionIndex}</td>
                                       <td><code>#{q.programming_question_id}</code></td>
                                       <td className={styles.questionTitleCell}>{q.name || 'N/A'}</td>
                                       <td><span className={styles.questionTypeBadge}>{getQuestionType(q) || 'Programming'}</span></td>
                                       <td><span className={`${styles.levelBadge} ${styles[(q.level_name || 'easy').toLowerCase()]}`}>{q.level_name || 'Unclassified'}</span></td>
-                                      <td>
-                                        <Toggle checked={overrideEnabled} onChange={checked => handleToggleOverrideScore(segment.id, q.programming_question_id, 'PROGRAMMING', checked)} size="small" />
-                                      </td>
-                                      <td>
-                                        {overrideEnabled ? <div className={styles.marksInputs}>
-                                            <input type="number" placeholder="+ve" value={getMarksValue(segment.id, q.programming_question_id, 'PROGRAMMING', 'positive', q)} onChange={e => handleMarksInputChange(segment.id, q.programming_question_id, 'PROGRAMMING', 'positive', e.target.value)} onBlur={e => handleUpdateMarks(segment.id, q.programming_question_id, 'PROGRAMMING', 'positive', e.target.value)} className={styles.markInput} />
-                                            <input type="number" placeholder="-ve" value={getMarksValue(segment.id, q.programming_question_id, 'PROGRAMMING', 'negative', q)} onChange={e => handleMarksInputChange(segment.id, q.programming_question_id, 'PROGRAMMING', 'negative', e.target.value)} onBlur={e => handleUpdateMarks(segment.id, q.programming_question_id, 'PROGRAMMING', 'negative', e.target.value)} className={styles.markInput} />
-                                            <input type="number" placeholder="Neutral" value={getMarksValue(segment.id, q.programming_question_id, 'PROGRAMMING', 'neutral', q)} onChange={e => handleMarksInputChange(segment.id, q.programming_question_id, 'PROGRAMMING', 'neutral', e.target.value)} onBlur={e => handleUpdateMarks(segment.id, q.programming_question_id, 'PROGRAMMING', 'neutral', e.target.value)} className={styles.markInput} />
-                                          </div> : <span className={styles.defaultMarks}>{q.default_weightage ?? 1} pts</span>}
-                                      </td>
+                                      {renderMarks(markRow(segment.id, 'PROGRAMMING', q))}
                                       <td>
                                         <div className={styles.questionActions}>
-                                          <ActionButton variant="secondary" className={styles.actionIconBtn} onClick={() => handleViewQuestion(q.programming_question_id, 'PROGRAMMING')} title="View Question">
+                                          <ActionButton variant="secondary" className={styles.actionIconBtn} onClick={() => handleViewQuestion(q.programming_question_id, 'PROGRAMMING')} title="Edit question in new tab">
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                                               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                                               <circle cx="12" cy="12" r="3" />
                                             </svg>
                                           </ActionButton>
-                                          <ActionButton variant="danger" className={`${styles.actionIconBtn} ${styles.deleteBtn}`} onClick={() => handleRemoveQuestion(segment.id, q.programming_question_id, 'PROGRAMMING')} title="Delete">
+                                          <ActionButton variant="danger" className={`${styles.actionIconBtn} ${styles.deleteBtn}`} disabled={segmentBusy} onClick={() => handleRemoveQuestion(segment.id, q.programming_question_id, 'PROGRAMMING')} title="Remove from segment">
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                                               <polyline points="3 6 5 6 21 6" />
                                               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -1262,32 +1136,22 @@ function AssessmentEdit() {
                     })}
                                 {segment.mcq_questions?.map((q, qi) => {
                       const questionIndex = (segment.programming_questions?.length || 0) + qi + 1;
-                      const overrideEnabled = getOverrideEnabled(segment.id, q.mcq_question_id, 'MCQ', q);
                       return <tr key={`mcq-${q.id}`}>
                                       <td>{questionIndex}</td>
                                       <td><code>#{q.mcq_question_id}</code></td>
                                       <td className={styles.questionTitleCell}>{q.name || q.question_text || 'N/A'}</td>
                                       <td><span className={styles.questionTypeBadge}>{getQuestionType(q) || (q.is_multiselect || q.allow_multiple_answers ? 'Multiselect' : 'MCQ')}</span></td>
                                       <td><span className={`${styles.levelBadge} ${styles[(q.level_name || 'easy').toLowerCase()]}`}>{q.level_name || 'Unclassified'}</span></td>
-                                      <td>
-                                        <Toggle checked={overrideEnabled} onChange={checked => handleToggleOverrideScore(segment.id, q.mcq_question_id, 'MCQ', checked)} size="small" />
-                                      </td>
-                                      <td>
-                                        {overrideEnabled ? <div className={styles.marksInputs}>
-                                            <input type="number" placeholder="+ve" value={getMarksValue(segment.id, q.mcq_question_id, 'MCQ', 'positive', q)} onChange={e => handleMarksInputChange(segment.id, q.mcq_question_id, 'MCQ', 'positive', e.target.value)} onBlur={e => handleUpdateMarks(segment.id, q.mcq_question_id, 'MCQ', 'positive', e.target.value)} className={styles.markInput} />
-                                            <input type="number" placeholder="-ve" value={getMarksValue(segment.id, q.mcq_question_id, 'MCQ', 'negative', q)} onChange={e => handleMarksInputChange(segment.id, q.mcq_question_id, 'MCQ', 'negative', e.target.value)} onBlur={e => handleUpdateMarks(segment.id, q.mcq_question_id, 'MCQ', 'negative', e.target.value)} className={styles.markInput} />
-                                            <input type="number" placeholder="Neutral" value={getMarksValue(segment.id, q.mcq_question_id, 'MCQ', 'neutral', q)} onChange={e => handleMarksInputChange(segment.id, q.mcq_question_id, 'MCQ', 'neutral', e.target.value)} onBlur={e => handleUpdateMarks(segment.id, q.mcq_question_id, 'MCQ', 'neutral', e.target.value)} className={styles.markInput} />
-                                          </div> : <span className={styles.defaultMarks}>{q.default_weightage ?? 1} pts</span>}
-                                      </td>
+                                      {renderMarks(markRow(segment.id, 'MCQ', q))}
                                       <td>
                                         <div className={styles.questionActions}>
-                                          <ActionButton variant="secondary" className={styles.actionIconBtn} onClick={() => handleViewQuestion(q.mcq_question_id, 'MCQ')} title="View Question">
+                                          <ActionButton variant="secondary" className={styles.actionIconBtn} onClick={() => handleViewQuestion(q.mcq_question_id, 'MCQ')} title="Edit question in new tab">
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                                               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                                               <circle cx="12" cy="12" r="3" />
                                             </svg>
                                           </ActionButton>
-                                          <ActionButton variant="danger" className={`${styles.actionIconBtn} ${styles.deleteBtn}`} onClick={() => handleRemoveQuestion(segment.id, q.mcq_question_id, 'MCQ')} title="Delete">
+                                          <ActionButton variant="danger" className={`${styles.actionIconBtn} ${styles.deleteBtn}`} disabled={segmentBusy} onClick={() => handleRemoveQuestion(segment.id, q.mcq_question_id, 'MCQ')} title="Remove from segment">
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                                               <polyline points="3 6 5 6 21 6" />
                                               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -1306,12 +1170,12 @@ function AssessmentEdit() {
             </div>}
 
           {}
-          {assessment?.status === 'DRAFT' && segments.length > 0 && <div className={styles.publishSection}>
+          {assessment?.status === 'DRAFT' && <div className={styles.publishSection}>
               <div className={styles.publishInfo}>
                 <h4>Ready to Publish?</h4>
-                <p>Once published, the assessment will be available to users. Make sure all segments and questions are configured correctly.</p>
+                <p>{publishIssue || "Once published, the assessment will be available to users."}</p>
               </div>
-              <Button variant="primary" size="large" onClick={() => setShowPublishConfirm(true)} disabled={publishing} className={styles.publishBtn}>
+              <Button variant="primary" size="large" onClick={() => requestAction(() => setShowPublishConfirm(true))} disabled={publishDisabled} title={publishIssue || undefined} className={styles.publishBtn}>
                 {publishing ? <>
                     <svg className={styles.spinner} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <circle cx="12" cy="12" r="10" />
@@ -1328,89 +1192,45 @@ function AssessmentEdit() {
         </div>}
 
       {}
-      {<DialogLayer open={Boolean(showQuestionModal)} className={styles.fullPageModal} onClose={() => setShowQuestionModal(false)}>{Boolean(showQuestionModal) ? <>
+      {<DialogLayer open={Boolean(showQuestionModal)} className={styles.fullPageModal} busy={pickerBusy} onClose={closeQuestionModal}>{Boolean(showQuestionModal) ? <>
           <DialogSurface className={styles.fullPageModalContent}>
             <div className={styles.fullPageModalHeader}>
               <h2>Add Questions to Segment</h2>
-              <ActionButton variant="secondary" className={styles.closeBtn} onClick={() => {
-            setShowQuestionModal(false);
-            setSelectedQuestions([]);
-            setAvailableQuestions([]);
-          }}>
-                ×
+              <ActionButton variant="secondary" className={styles.closeBtn} aria-label="Close question picker" disabled={pickerBusy} onClick={closeQuestionModal}>                ×
               </ActionButton>
             </div>
 
-            <div className={styles.fullPageModalBody}>
+            <div className={styles.fullPageModalBody} aria-busy={loadingQuestions}>
               {}
               <div className={styles.questionModalFilters}>
                 <div className={styles.filterRow}>
-                  <div className={styles.filterItem}>
-                    <label>Question Type</label>
-                    <select value={questionFilters.questionType || ''} onChange={e => {
-                  const newFilters = {
-                    ...questionFilters,
-                    questionType: e.target.value
-                  };
-                  setQuestionFilters(newFilters);
-                  fetchAllQuestions(newFilters);
-                }}>
+                  <FieldGroup className={styles.filterItem}>
+                    <label htmlFor="picker-type">Question Type</label>
+                    <select id="picker-type" value={questionFilters.questionType || ''} disabled={pickerBusy} onChange={e => updateQuestionFilter('questionType', e.target.value)}>
                       <option value="">All Types</option>
-                      <option value="Programming">Programming</option>
-                      <option value="MCQ">MCQ</option>
-                      <option value="Multiselect">Multiselect</option>
-                      {questionTypes?.filter(type => {
-                    const typeName = type.name.toLowerCase();
-                    return !['programming', 'mcq', 'multiselect'].includes(typeName);
-                  }).map(type => <option key={type.id} value={type.name}>{type.name}</option>)}
+                      {questionTypes?.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
                     </select>
-                  </div>
-                  <div className={styles.filterItem}>
-                    <label>Question Bank</label>
-                    <select value={questionFilters.questionBank || ''} onChange={e => {
-                  const newFilters = {
-                    ...questionFilters,
-                    questionBank: e.target.value
-                  };
-                  setQuestionFilters(newFilters);
-                  fetchAllQuestions(newFilters);
-                }}>
+                  </FieldGroup>
+                  <FieldGroup className={styles.filterItem}>
+                    <label htmlFor="picker-bank">Question Bank</label>{bankError && <span role="alert">{bankError} <Button onClick={fetchQuestionBanks}>Retry</Button></span>}
+                    <select id="picker-bank" value={questionFilters.questionBank || ''} disabled={pickerBusy} onChange={e => updateQuestionFilter('questionBank', e.target.value)}>
                       <option value="">All Banks</option>
                       {questionBanks.map(bank => <option key={bank.id} value={bank.id}>
                           {bank.name} ({bank.question_count || 0})
                         </option>)}
                     </select>
-                  </div>
-                  <div className={styles.filterItem}>
-                    <label>Level</label>
-                    <select value={questionFilters.level || ''} onChange={e => {
-                  const newFilters = {
-                    ...questionFilters,
-                    level: e.target.value
-                  };
-                  setQuestionFilters(newFilters);
-                  fetchAllQuestions(newFilters);
-                }}>
+                  </FieldGroup>
+                  <FieldGroup className={styles.filterItem}>
+                    <label htmlFor="picker-level">Level</label>{levelError && <span role="alert">{levelError} <Button onClick={fetchLevels}>Retry</Button></span>}
+                    <select id="picker-level" value={questionFilters.level || ''} disabled={pickerBusy} onChange={e => updateQuestionFilter('level', e.target.value)}>
                       <option value="">All Levels</option>
                       {levels.map(level => <option key={level.id} value={level.id}>{level.name}</option>)}
                     </select>
-                  </div>
-                  <div className={`${styles.filterItem} ${styles.search}`}>
-                    <label>Search</label>
-                    <input type="text" placeholder="Search by ID, title, tags..." value={questionFilters.search || ''} onChange={e => {
-                  const newFilters = {
-                    ...questionFilters,
-                    search: e.target.value
-                  };
-                  setQuestionFilters(newFilters);
-                  if (searchTimeoutRef.current) {
-                    clearTimeout(searchTimeoutRef.current);
-                  }
-                  searchTimeoutRef.current = setTimeout(() => {
-                    fetchAllQuestions(newFilters);
-                  }, 300);
-                }} />
-                  </div>
+                  </FieldGroup>
+                  <FieldGroup className={`${styles.filterItem} ${styles.search}`}>
+                    <label htmlFor="picker-search">Search</label>
+                    <input id="picker-search" type="text" placeholder="Search by ID, title, tags..." value={questionFilters.search || ''} disabled={pickerBusy} onChange={e => updateQuestionFilter('search', e.target.value)} />
+                  </FieldGroup>
                 </div>
               </div>
 
@@ -1418,17 +1238,17 @@ function AssessmentEdit() {
               {loadingQuestions ? <div className={styles.loadingState}>
                   <div className={styles.spinner}></div>
                   <p>Loading questions...</p>
-                </div> : availableQuestions.length === 0 ? <div className={styles.emptyState}>
+                </div> : questionError ? <div role="alert">{questionError} <Button variant="secondary" onClick={() => setQuestionRetry(value => value + 1)}>Retry</Button></div> : availableQuestions.length === 0 ? <div className={styles.emptyState}>
                   <p>No questions found. Try adjusting your filters.</p>
                 </div> : <>
                   <div className={styles.questionsTableContainer}>
-                    <Table aria-label="Assessment Edit" className={styles.questionsTable}>
+                    <Table aria-label="Assessment questions" className={styles.questionsTable}>
                       <thead>
                         <tr>
                           <th style={{
                       width: '40px'
                     }}>
-                            <input type="checkbox" checked={areAllVisibleSelected} onChange={toggleSelectAllQuestions} onClick={e => e.stopPropagation()} title="Select all questions under current filter" />
+                            <input type="checkbox" checked={areAllVisibleSelected} onChange={toggleSelectAllQuestions} onClick={e => e.stopPropagation()} disabled={pickerBusy || !visibleSelectable.length} title="Select all addable questions on this page" aria-label="Select all addable questions on this page" />
                           </th>
                           <th style={{
                       width: '70px'
@@ -1447,9 +1267,9 @@ function AssessmentEdit() {
                         </tr>
                       </thead>
                       <tbody>
-                        {availableQuestions.map(q => <tr key={q.id} className={selectedQuestions.includes(q.id) ? styles.selected : ''} onClick={() => toggleQuestionSelection(q.id)}>
+                        {availableQuestions.map(q => <tr key={q.id} className={Boolean(selectedQuestions[q.id]) ? styles.selected : ''} onClick={() => toggleQuestionSelection(q)}>
                             <td>
-                              <input type="checkbox" checked={selectedQuestions.includes(q.id)} onChange={() => toggleQuestionSelection(q.id)} onClick={e => e.stopPropagation()} />
+                              <input type="checkbox" aria-label={`Select ${q.name || q.title || 'question ' + q.id}`} disabled={pickerBusy || !isSelectable(q)} checked={Boolean(selectedQuestions[q.id])} onChange={() => toggleQuestionSelection(q)} onClick={e => e.stopPropagation()} />
                             </td>
                             <td><code>#{q.id}</code></td>
                             <td className={styles.titleCell}>
@@ -1457,7 +1277,7 @@ function AssessmentEdit() {
                             </td>
                             <td>
                               <span className={styles.questionTypeBadge}>
-                                {getQuestionType(q)}
+                                {getQuestionType(q)}{existingIds.has(String(q.id)) ? " (already added)" : !isSelectable(q) ? " (unsupported)" : ""}
                               </span>
                             </td>
                             <td>
@@ -1474,56 +1294,58 @@ function AssessmentEdit() {
                       </tbody>
                     </Table>
                   </div>
-                  <div className={styles.modalActions}>
-                    <span className={styles.selectionCount}>{selectedQuestions.length} selected</span>
-                    <div className={styles.actionButtons}>
-                      <Button variant="secondary" onClick={() => {
-                  setShowQuestionModal(false);
-                  setSelectedQuestions([]);
-                }}>
-                        Cancel
-                      </Button>
-                      <Button variant="primary" onClick={handleAddQuestionsFromModal} disabled={selectedQuestions.length === 0}>
-                        Add {selectedQuestions.length} Question{selectedQuestions.length !== 1 ? 's' : ''}
-                      </Button>
-                    </div>
-                  </div>
                 </>}
             </div>
+            <footer className={`${styles.modalActions} assessment-picker-footer`}>
+              <div className="assessment-picker-paging">
+                <span>{questionTotal} results · Page {questionPage + 1} of {Math.max(1, Math.ceil(questionTotal / pageSize))}</span>
+                <Button variant="secondary" disabled={pickerBusy || loadingQuestions || questionPage === 0} onClick={() => setQuestionPage(page => page - 1)}>Previous</Button>
+                <Button variant="secondary" disabled={pickerBusy || loadingQuestions || (questionPage + 1) * pageSize >= questionTotal} onClick={() => setQuestionPage(page => page + 1)}>Next</Button>
+              </div>
+              <div className="assessment-picker-selection">
+                <span className={styles.selectionCount} role="status">{selectedCount} selected</span>
+                <div className={styles.actionButtons}>
+                  <Button variant="secondary" disabled={pickerBusy} onClick={closeQuestionModal}>Cancel</Button>
+                  <Button variant="primary" onClick={handleAddQuestionsFromModal} disabled={!selectedCount || pickerBusy}>
+                    {pickerBusy ? 'Adding…' : `Add ${selectedCount} Question${selectedCount !== 1 ? 's' : ''}`}
+                  </Button>
+                </div>
+              </div>
+            </footer>
           </DialogSurface>
         </> : null}</DialogLayer>}
 
       {}
-      {<DialogLayer open={Boolean(showSegmentModal)} className={styles.modalOverlay} onClick={() => setShowSegmentModal(false)}>{Boolean(showSegmentModal) ? <>
+      {<DialogLayer open={Boolean(showSegmentModal)} className={styles.modalOverlay} busy={segmentBusy} onClose={() => { if (!segmentWrite.current) setShowSegmentModal(false); }}>{Boolean(showSegmentModal) ? <>
           <DialogSurface className={styles.modalContent} onClick={e => e.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h2>{editingSegment ? 'Edit Segment' : 'Add Segment'}</h2>
-              <ActionButton variant="secondary" className={styles.closeBtn} onClick={() => setShowSegmentModal(false)}>×</ActionButton>
+              <ActionButton variant="secondary" className={styles.closeBtn} disabled={segmentBusy} onClick={() => { if (!segmentWrite.current) setShowSegmentModal(false); }}>×</ActionButton>
             </div>
 
-            <div className={styles.modalBody}>
+            <fieldset disabled={segmentBusy} className={styles.modalBody}>
               <FieldGroup className={styles.formGroup}>
-                <label>Segment Name <span className={styles.required}>*</span></label>
-                <input type="text" value={segmentForm.name} onChange={e => setSegmentForm({
+                <label htmlFor="segment-name">Segment Name <span className={styles.required}>*</span></label>
+                <input id="segment-name" type="text" value={segmentForm.name} onChange={e => setSegmentForm({
               ...segmentForm,
               name: e.target.value
             })} placeholder="e.g., Technical Round, Aptitude Test" />
               </FieldGroup>
 
               <FieldGroup className={styles.formGroup}>
-                <label>Description</label>
-                <textarea value={segmentForm.description} onChange={e => setSegmentForm({
+                <label htmlFor="segment-description">Description</label>
+                <textarea id="segment-description" value={segmentForm.description} onChange={e => setSegmentForm({
               ...segmentForm,
               description: e.target.value
             })} placeholder="Describe what this segment covers" rows="3" />
               </FieldGroup>
 
               <FieldGroup className={styles.formGroup}>
-                <label>Duration (minutes)</label>
-                <input type="number" value={segmentForm.segment_duration / 60} onChange={e => setSegmentForm({
+                <label htmlFor="segment-duration">Duration (minutes)</label>
+                <input id="segment-duration" type="number" value={segmentForm.segment_duration === null ? "" : segmentForm.segment_duration / 60} onChange={e => setSegmentForm({
               ...segmentForm,
-              segment_duration: parseInt(e.target.value) * 60
-            })} min="1" />
+              segment_duration: e.target.value === "" ? null : Number(e.target.value) * 60
+            })} min="1" step="1" />
                 <span className={styles.helpText}>Used when the configuration's timing mode is segment-wise</span>
               </FieldGroup>
 
@@ -1538,13 +1360,14 @@ function AssessmentEdit() {
                 </FieldGroup>}
 
               <FieldGroup className={styles.formGroup}>
-                <label>Question Source</label>
-                <div className={styles.sourceOptions}>
+                <span id="segment-source-label">Question Source</span>
+                <div role="group" aria-labelledby="segment-source-label" className={styles.sourceOptions}>
                   <label className={styles.sourceOption}>
                     <input type="radio" name="question_source" value="POOL" checked={segmentForm.question_source === 'POOL'} onChange={() => setSegmentForm({
                   ...segmentForm,
                   question_source: 'POOL',
-                  question_bank_id: ''
+                  question_bank_id: '',
+                  allowed_language_ids: []
                 })} />
                     <span>
                       <strong>Create New Question Pool</strong>
@@ -1554,7 +1377,8 @@ function AssessmentEdit() {
                   <label className={styles.sourceOption}>
                     <input type="radio" name="question_source" value="BANK" checked={segmentForm.question_source === 'BANK'} onChange={() => setSegmentForm({
                   ...segmentForm,
-                  question_source: 'BANK'
+                  question_source: 'BANK',
+                  allowed_language_ids: []
                 })} />
                     <span>
                       <strong>From Question Bank</strong>
@@ -1565,10 +1389,11 @@ function AssessmentEdit() {
               </FieldGroup>
 
               {segmentForm.question_source === 'BANK' && <FieldGroup className={styles.formGroup}>
-                  <label>Question Bank <span className={styles.required}>*</span></label>
-                  <select value={segmentForm.question_bank_id || ''} onChange={e => setSegmentForm({
+                  <label htmlFor="segment-bank">Question Bank <span className={styles.required}>*</span></label>{bankError && <span role="alert">{bankError} <Button onClick={fetchQuestionBanks}>Retry</Button></span>}
+                  <select id="segment-bank" value={segmentForm.question_bank_id || ''} onChange={e => setSegmentForm({
               ...segmentForm,
-              question_bank_id: e.target.value
+              question_bank_id: e.target.value,
+              allowed_language_ids: []
             })}>
                     <option value="">Select a question bank</option>
                     {questionBanks.map(bank => <option key={bank.id} value={bank.id}>
@@ -1587,11 +1412,11 @@ function AssessmentEdit() {
                 </label>
                 <span className={styles.helpText}>Users can go back to previous questions</span>
               </FieldGroup>
-            </div>
+            </fieldset>
 
             <div className={styles.modalFooter}>
-              <Button variant="secondary" onClick={() => setShowSegmentModal(false)}>Cancel</Button>
-              <Button variant="primary" onClick={handleSaveSegment}>
+              <Button variant="secondary" disabled={segmentBusy} onClick={() => { if (!segmentWrite.current) setShowSegmentModal(false); }}>Cancel</Button>
+              <Button variant="primary" disabled={segmentBusy} onClick={handleSaveSegment}>
                 {editingSegment ? 'Update Segment' : 'Add Segment'}
               </Button>
             </div>
@@ -1599,8 +1424,19 @@ function AssessmentEdit() {
         </> : null}</DialogLayer>}
 
       {}
-      <ConfirmModal isOpen={showPublishConfirm} onClose={() => setShowPublishConfirm(false)} onConfirm={handlePublishAssessment} title="Publish Assessment" message="Are you sure you want to publish this assessment? Once published, it will be available to users." confirmText="Publish" cancelText="Cancel" disabled={publishing} />
+      <ConfirmModal isOpen={showPublishConfirm} onClose={() => setShowPublishConfirm(false)} onConfirm={handlePublishAssessment} title="Publish Assessment" message="Are you sure you want to publish this assessment? Once published, it will be available to users." confirmText="Publish" cancelText="Cancel" disabled={publishDisabled} />
 
+      <DialogLayer open={Boolean(pendingAction)} busy={detailsBusy} className={styles.modalOverlay} onClose={() => setPendingAction(null)}>
+        <DialogSurface className={styles.modalContent}>
+          <h2>Unsaved assessment details</h2>
+          <p>Save your changes before continuing, or discard them and use the last saved details.</p>
+          <div className={styles.formActions}>
+            <Button variant="secondary" disabled={detailsBusy} onClick={() => setPendingAction(null)}>Cancel</Button>
+            <Button variant="danger" disabled={detailsBusy} onClick={() => continueAction(false)}>Discard changes</Button>
+            <Button variant="primary" disabled={detailsBusy} onClick={() => continueAction(true)}>Save and continue</Button>
+          </div>
+        </DialogSurface>
+      </DialogLayer>
       <ConfirmDialog />
 
     </PageContent>;

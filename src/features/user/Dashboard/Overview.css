@@ -27,3 +27,50 @@
 @media(max-width: 1100px) { .overview-courses { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media(max-width: 800px) { .overview-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .overview-main { grid-template-columns: minmax(0,1fr); } }
 @media(max-width: 500px) { .overview-courses { grid-template-columns: minmax(0,1fr); } }
+
+.overview-metrics .cz-metric { padding: 1rem 1.125rem; gap: .375rem; }
+.overview-metrics .cz-metric strong { font-size: 1.65rem; }
+.overview-metrics .cz-metric-label { font-weight: 600; }
+.overview-main .overview-section-title { margin-bottom: 1rem; }
+.overview-row > div { flex: 1; }
+.overview-row strong { color: var(--text-primary); }
+.overview-row small,.overview-quick-links small { color: var(--text-secondary); }
+.overview-row:hover strong { color: var(--accent-primary); }
+.overview-row .overview-status { background:var(--bg-secondary); border-radius: 1rem; padding: .2rem .625rem; font-weight: 600; }
+.overview-status[data-status=published] { background:var(--success-glow); color:var(--success); }
+.overview-quick-links a > svg:first-child { padding: .5rem; width: 2.25rem; height: 2.25rem; border-radius: .625rem; color:var(--accent-primary); background:var(--accent-subtle); }
+@media(max-width: 540px) {
+  .overview-metrics { gap:.625rem; }
+  .overview-metrics .cz-metric { padding:.75rem; }
+  .overview-profile > div { flex-basis:100%; }
+  .overview-row { gap:.5rem; }
+}
+
+.overview-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-color: var(--accent-primary);
+  background: var(--accent-subtle);
+}
+.overview-next-icon {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  color: var(--accent-primary);
+}
+.overview-next-copy { flex: 1 1 16rem; min-width: 0; }
+.overview-next-copy h2 { margin: .25rem 0 .625rem; overflow-wrap: anywhere; }
+.overview-next-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .75rem; }
+.overview-next-progress progress { width: min(100%, 13rem); height: .5rem; accent-color: var(--accent-primary); }
+.overview-next-progress span { color: var(--text-secondary); font-size: .8125rem; }
+.overview-refresh-status { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+@media (max-width: 540px) {
+  .overview-next-copy { flex-basis: 12rem; }
+  .overview-next .cz-button { flex: 1 1 100%; }
+}

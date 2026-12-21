@@ -1,5 +1,6 @@
+import '../learner-journey.css';
 import safeHtml from '../../../../utils/safeHtml'
-import { PageContent, ActionButton, Panel } from "../../../../design/Primitives";
+import { PageContent, ActionButton, Panel, Toolbar } from "../../../../design/Primitives";
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
 import { useApi } from '../../../../contexts/ApiContext';
@@ -29,6 +30,7 @@ function CourseAssessment() {
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState({});
   const [submittedAssessment, setSubmittedAssessment] = useState(false);
+  const [reviewingAnswers, setReviewingAnswers] = useState(false);
   const [assessmentResults, setAssessmentResults] = useState(null);
   const [timeRemaining, setTimeRemaining] = useState(null);
   const [timerActive, setTimerActive] = useState(false);
@@ -227,14 +229,14 @@ function CourseAssessment() {
                   <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
                   <line x1="12" y1="17" x2="12.01" y2="17" />
                 </svg>
-                <span>{assessmentQuestions.length} Questions</span>
+                <span>{assessmentQuestions.length} {assessmentQuestions.length === 1 ? 'Question' : 'Questions'}</span>
               </div>
               {timeRemaining && <div className="info-item">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <circle cx="12" cy="12" r="10" />
                     <polyline points="12 6 12 12 16 14" />
                   </svg>
-                  <span>{Math.floor(timeRemaining / 60)} Minutes</span>
+                  <span>{Math.floor(timeRemaining / 60)} {Math.floor(timeRemaining / 60) === 1 ? 'Minute' : 'Minutes'}</span>
                 </div>}
             </div>
 
@@ -259,7 +261,7 @@ function CourseAssessment() {
         </div>
       </PageContent>;
   }
-  if (submittedAssessment && assessmentResults) {
+  if (submittedAssessment && assessmentResults && !reviewingAnswers) {
     return <PageContent className="course-assessment-page" view="CourseAssessment" backAction={<ActionButton variant="secondary" className="btn-back" onClick={handleBackToCourse}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M19 12H5M12 19l-7-7 7-7" />
@@ -285,7 +287,7 @@ function CourseAssessment() {
             <div className="results-breakdown">
               <h3>Question Summary</h3>
               <div className="question-summary-grid">
-                {assessmentResults.questionResults.map((result, index) => <button type="button" key={index} className={`summary-item ${result.isCorrect ? 'correct' : 'incorrect'}`} onClick={() => handleGoToQuestion(index)}>
+                {assessmentResults.questionResults.map((result, index) => <button type="button" key={index} className={`summary-item ${result.isCorrect ? 'correct' : 'incorrect'}`} aria-label={`Question ${index + 1}, ${result.isCorrect ? "correct" : "incorrect"}`} onClick={() => { handleGoToQuestion(index); setReviewingAnswers(true); }}>
                     <span className="summary-number">{index + 1}</span>
                     {result.isCorrect ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <polyline points="20 6 9 17 4 12" />
@@ -298,10 +300,10 @@ function CourseAssessment() {
             </div>
 
             <div className="results-actions">
-              <ActionButton variant="secondary" className="btn-review" onClick={() => setCurrentQuestionIndex(0)}>
+              <ActionButton variant="secondary" className="btn-review" onClick={() => { setCurrentQuestionIndex(0); setReviewingAnswers(true); }}>
                 Review Answers
               </ActionButton>
-              <ActionButton variant="secondary" className="btn-finish" onClick={handleBackToCourse}>
+              <ActionButton variant="primary" className="btn-finish" onClick={handleBackToCourse}>
                 Continue Course
               </ActionButton>
             </div>
@@ -309,11 +311,11 @@ function CourseAssessment() {
         </div>
       </PageContent>;
   }
-  return <PageContent className="course-assessment-page" ref={containerRef} view="CourseAssessment">
+  return <PageContent className="course-assessment-page" ref={containerRef} view="CourseAssessment" title={reviewingAnswers ? "Review answers" : segment?.name || segment?.title || "Assessment"}>
       {}
-      <div className="assessment-header">
+      <Toolbar className="assessment-header" aria-label="Assessment progress">
         <div className="header-left">
-          <h2>{segment?.name || segment?.title || 'Assessment'}</h2>
+          {reviewingAnswers ? <span>Submitted assessment</span> : <label className="assessment-progress-label">Assessment progress <progress value={getAnsweredCount()} max={assessmentQuestions.length || 1} /></label>}
         </div>
         <div className="header-center">
           {timerActive && timeRemaining !== null && <div className={`timer ${timeRemaining < 300 ? 'warning' : ''}`}>
@@ -328,13 +330,12 @@ function CourseAssessment() {
           <span className="progress-text">
             {getAnsweredCount()} / {assessmentQuestions.length} answered
           </span>
-          <ActionButton variant="primary" className="btn-submit" onClick={handleSubmitAssessment} disabled={getAnsweredCount() < assessmentQuestions.length}>
+          {reviewingAnswers ? <ActionButton variant="primary" onClick={() => setReviewingAnswers(false)}>Back to Results</ActionButton> : <ActionButton variant="primary" className="btn-submit" onClick={handleSubmitAssessment} disabled={getAnsweredCount() < assessmentQuestions.length}>
             Submit Assessment
-          </ActionButton>
+          </ActionButton>}
         </div>
-      </div>
+      </Toolbar>
 
-      {}
       <div className="assessment-content">
         {}
         <div className={`question-panel ${sidebarCollapsed ? 'collapsed' : ''}`}>
@@ -357,7 +358,7 @@ function CourseAssessment() {
                 const showResult = submittedAssessment;
                 const isCorrect = showResult && index === currentQuestion.correct_option_index;
                 const isWrong = showResult && isSelected && !isCorrect;
-                return <button key={index} className={`option-btn ${isSelected ? 'selected' : ''} ${isCorrect ? 'correct' : ''} ${isWrong ? 'wrong' : ''}`} onClick={() => handleAnswerSelect(questionId, index)} disabled={submittedAssessment}>
+                return <button key={index} className={`option-btn ${isSelected ? 'selected' : ''} ${isCorrect ? 'correct' : ''} ${isWrong ? 'wrong' : ''}`} onClick={() => handleAnswerSelect(questionId, index)} aria-pressed={isSelected} disabled={submittedAssessment}>
                         <span className="option-letter">{String.fromCharCode(65 + index)}</span>
                         <span className="option-text">{option}</span>
                         {isCorrect && <svg className="option-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -409,7 +410,7 @@ function CourseAssessment() {
               const result = assessmentResults.questionResults[index];
               status = result?.isCorrect ? 'correct' : 'incorrect';
             }
-            return <button key={index} className={`palette-item ${isCurrent ? 'current' : ''} ${isAnswered ? 'answered' : ''} ${status}`} onClick={() => handleGoToQuestion(index)}>
+            return <button key={index} className={`palette-item ${isCurrent ? 'current' : ''} ${isAnswered ? 'answered' : ''} ${status}`} aria-label={`Question ${index + 1}`} aria-current={isCurrent ? "step" : undefined} onClick={() => handleGoToQuestion(index)}>
                   {index + 1}
                 </button>;
           })}

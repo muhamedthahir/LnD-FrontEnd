@@ -5,12 +5,22 @@ import Sidebar from '../Sidebar/Sidebar'
 import Header from '../Header/Header'
 import { useApi } from '../../contexts/ApiContext'
 import { API_ENDPOINTS } from '../../constants/constants'
-import { LoadingState } from '../../design/Primitives'
-import { isAccessTokenUsable, readStoredAccessToken, readStoredRefreshToken } from '../../utils/authToken'
+import { Provider } from 'react-redux'
+import { createSessionStore } from '../../store'
+import { fetchMasterData, fetchQuestionBanks, fetchInstitutions } from '../../store/masterDataSlice'
+import { workspaceKey, readStoredAccessToken } from '../../utils/authToken'
 
 function Layout() {
-  const { apiBaseUrl, accessToken, refreshToken, clearTokens, ensureAccessToken } = useApi()
-  const [user, setUser] = useState(null)
+  const { accessToken, apiBaseUrl } = useApi()
+  return <Workspace key={JSON.stringify([apiBaseUrl, workspaceKey(accessToken)])} />
+}
+
+function Workspace() {
+  const { apiBaseUrl, refreshToken, clearTokens, ensureAccessToken } = useApi()
+  const [session, setSession] = useState(null)
+  const user = session?.user
+  const [authError, setAuthError] = useState(false)
+  const [retry, setRetry] = useState(0)
   const [loading, setLoading] = useState(true)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     const saved = localStorage.getItem('sidebarCollapsed')
@@ -50,13 +60,53 @@ function Layout() {
   }
   
   useEffect(() => {
-    if (apiBaseUrl) {
-      if (user && (accessToken || localStorage.getItem('accessToken'))) {
+    if (!apiBaseUrl) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const checkAuth = async () => {
+      setLoading(true)
+      setAuthError(false)
+      for (const force of [false, true]) {
+        const token = await ensureAccessToken({ force })
+        if (signal.aborted) return
+        if (!token) break
+        const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.AUTH.CHECK}?t=${Date.now()}`, {
+          signal,
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        if (response.status === 401) continue
+        if (!response.ok) throw new Error('Session check failed')
+        const data = await response.json()
+        if (signal.aborted) return
+        if (workspaceKey(token) !== workspaceKey(readStoredAccessToken())) {
+          throw new Error('Session changed')
+        }
+        if (!data.authenticated || !data.user) continue
+
+        localStorage.setItem('user', JSON.stringify(data.user))
+        const store = createSessionStore()
+        const params = { apiBaseUrl, accessToken: token }
+        store.dispatch(fetchMasterData(params))
+        store.dispatch(fetchQuestionBanks(params))
+        if (['primary_admin', 'campuszen_admin', 'college_admin'].includes(data.user.role)) {
+          store.dispatch(fetchInstitutions(params))
+        }
+        setSession({ user: data.user, store })
+        setLoading(false)
         return
       }
-      checkAuth()
+      if (signal.aborted) return
+      clearTokens()
+      localStorage.removeItem('user')
+      setLoading(false)
     }
-  }, [apiBaseUrl, accessToken]) // Re-check only when session is missing, not on token rotation
+    checkAuth().catch(() => {
+      if (signal.aborted) return
+      setAuthError(true)
+      setLoading(false)
+    })
+    return () => controller.abort()
+  }, [apiBaseUrl, ensureAccessToken, clearTokens, retry])
 
   const logout = async () => {
     try {
@@ -78,103 +128,16 @@ function Layout() {
       // Clear tokens and user data regardless of API call result
       clearTokens()
       localStorage.removeItem('user')
-      setUser(null)
+      setSession(null)
       navigate('/login', { replace: true })
     }
   }
 
-  const checkAuth = async (retryCount = 0) => {
-    if (!apiBaseUrl) return // Wait for API config to load
-    
-    // First check localStorage - if user exists, set it immediately for better UX
-    const cachedUser = localStorage.getItem('user')
-    if (cachedUser && retryCount === 0) {
-      try {
-        const parsed = JSON.parse(cachedUser)
-        setUser(parsed)
-        setLoading(false) // Show UI immediately
-      } catch (e) {
-        // Invalid cached user, continue with API check
-      }
-    }
-    
-    const effectiveAccess = await ensureAccessToken() || accessToken || readStoredAccessToken()
-
-    try {
-      // Add cache-busting to prevent 304 responses
-      const timestamp = new Date().getTime()
-      const headers = {
-        'Content-Type': 'application/json'
-      }
-
-      if (effectiveAccess) {
-        headers['Authorization'] = `Bearer ${effectiveAccess}`
-      }
-
-      const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.AUTH.CHECK}?t=${timestamp}`, {
-        method: 'GET',
-        headers
-      })
-
-      if (!response.ok) {
-        throw new Error(`Auth check failed: ${response.status}`)
-      }
-
-      const data = await response.json()
-
-      if (data.authenticated && data.user) {
-        setUser(data.user)
-        localStorage.setItem('user', JSON.stringify(data.user))
-        setLoading(false)
-      } else {
-        const next = await ensureAccessToken({ force: true })
-        if (next && isAccessTokenUsable(next, 0)) {
-          const retry = await fetch(`${apiBaseUrl}${API_ENDPOINTS.AUTH.CHECK}?t=${Date.now()}`, {
-            method: 'GET',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${next}`
-            }
-          })
-          if (retry.ok) {
-            const retryData = await retry.json()
-            if (retryData.authenticated && retryData.user) {
-              setUser(retryData.user)
-              localStorage.setItem('user', JSON.stringify(retryData.user))
-              setLoading(false)
-              return
-            }
-          }
-        }
-
-        if (readStoredRefreshToken() || readStoredAccessToken()) {
-          setLoading(false)
-          return
-        }
-
-        clearTokens()
-        localStorage.removeItem('user')
-        setUser(null)
-        setLoading(false)
-        if (window.location.pathname !== '/login') {
-          navigate('/login', { replace: true })
-        }
-      }
-    } catch (error) {
-      console.error('Auth check failed:', error)
-      if (readStoredRefreshToken() || readStoredAccessToken()) {
-        setLoading(false)
-        return
-      }
-      clearTokens()
-      localStorage.removeItem('user')
-      setUser(null)
-      setLoading(false)
-      if (window.location.pathname !== '/login') {
-        navigate('/login', { replace: true })
-      }
-    }
+  if (authError) {
+    return <div role="alert">Unable to verify your session. <button onClick={() => setRetry(value => value + 1)}>Try again</button></div>
   }
+
+  if (!loading && !session) return <Navigate to="/login" replace />
 
   if (loading) {
     return (
@@ -208,7 +171,9 @@ function Layout() {
       />
       <main className="cz-workspace" id="workspace-content">
         <Suspense fallback={<div className="cz-loading" role="status" aria-label="Loading page"><div className="spinner" /></div>}>
-          <Outlet context={{ user, logout }} />
+          <Provider store={session.store}>
+            <Outlet context={{ user, logout }} />
+          </Provider>
         </Suspense>
       </main>
     </div>

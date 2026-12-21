@@ -1,3 +1,4 @@
+import useOwnInstitution from '../useOwnInstitution';
 import { ActionButton, Panel, FieldRow, FieldGroup, Toolbar, PageContent } from "../../../design/Primitives";
 import { DialogLayer, DialogSurface } from "../../../design/Dialog";
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -14,7 +15,11 @@ import BulkResetModal from './BulkResetModal';
 import useBulkUploadJob from "../../../pages/admin/Users/useBulkUploadJob.js";
 import { readUploadResponse } from "../../../pages/admin/Users/bulkUploadResponse.js";
 import { buildStudentBatches } from "../../../pages/admin/Users/bulkUploadBatches.js";
+import { useUserCatalogs, useUserCreation } from './CreateUser/CreateUser';
+import ValidationSummary from '../../../design/ValidationSummary';
+
 function Users() {
+  const ownInstitution = useOwnInstitution();
   const {
     apiBaseUrl,
     accessToken
@@ -28,7 +33,7 @@ function Users() {
   } = useAutoLoadMasterData();
   const [users, setUsers] = useState([]);
   const colleges = reduxInstitutions.map(inst => typeof inst === 'string' ? inst : inst.name).filter(name => user?.role !== 'college_admin' || name === user.college_name);
-  const institutions = reduxInstitutions.map(inst => {
+  const institutions = reduxInstitutions.filter(inst => ownInstitution === null || (inst.name || inst) === ownInstitution).map(inst => {
     if (typeof inst === 'string') {
       return {
         id: null,
@@ -40,6 +45,7 @@ function Users() {
       name: inst.name
     };
   });
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedCollege, setSelectedCollege] = useState('');
@@ -55,62 +61,20 @@ function Users() {
   const [selectedUser, setSelectedUser] = useState(null);
   const [userToDelete, setUserToDelete] = useState(null);
   const [deleteError, setDeleteError] = useState(null);
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    role: 'student',
-    college_name: '',
-    roll_number: '',
-    department: '',
-    section: '1',
-    degree: ''
-  });
   const [editData, setEditData] = useState({});
   const [resetPassword, setResetPassword] = useState('');
-  const [errors, setErrors] = useState({});
   const [bulkUploadData, setBulkUploadData] = useState({
-    college_name: '',
+    college_name: ownInstitution ?? '',
     file: null
   });
   const [bulkUploadLoading, setBulkUploadLoading] = useState(false);
   const [bulkUploadResult, setBulkUploadResult] = useState(null);
   const fileInputRef = useRef(null);
   const usersRequestRef = useRef(null);
-  const [catalogDepartments, setCatalogDepartments] = useState([]);
-  const [catalogDegrees, setCatalogDegrees] = useState([]);
+  const { catalogDepartments, catalogDegrees } = useUserCatalogs(showForm || showEditModal);
   useEffect(() => {
     loadInstitutions();
   }, [loadInstitutions]);
-  useEffect(() => {
-    if (!apiBaseUrl || !showForm && !showEditModal) return;
-    const loadCatalog = async () => {
-      const token = accessToken || localStorage.getItem('accessToken');
-      const headers = {
-        'Content-Type': 'application/json',
-        ...(token && {
-          Authorization: `Bearer ${token}`
-        })
-      };
-      try {
-        const [dRes, gRes] = await Promise.all([fetch(`${apiBaseUrl}${API_ENDPOINTS.MASTER_DATA.DEPARTMENTS}`, {
-          headers
-        }), fetch(`${apiBaseUrl}${API_ENDPOINTS.MASTER_DATA.DEGREES}`, {
-          headers
-        })]);
-        if (dRes.ok) {
-          const data = await dRes.json();
-          setCatalogDepartments(data.departments || []);
-        }
-        if (gRes.ok) {
-          const data = await gRes.json();
-          setCatalogDegrees(data.degrees || []);
-        }
-      } catch (e) {
-        console.error('Failed to load department/degree catalog:', e);
-      }
-    };
-    loadCatalog();
-  }, [apiBaseUrl, accessToken, showForm, showEditModal]);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 300);
@@ -126,6 +90,7 @@ function Users() {
     usersRequestRef.current = controller;
     try {
       setLoading(true);
+      setLoadFailed(false);
       const url = new URL(`${apiBaseUrl}${API_ENDPOINTS.USERS.LIST}`);
       if (selectedCollege) url.searchParams.append('college', selectedCollege);
       if (debouncedSearch) url.searchParams.append('search', debouncedSearch);
@@ -142,16 +107,16 @@ function Users() {
         headers,
         signal: controller.signal
       });
-      if (response.ok) {
-        const data = await response.json();
-        if (controller.signal.aborted) return;
-        setUsers(data.users || []);
-        setTotalCount(data.total || 0);
-      } else {
-        toast.error(ERROR_MESSAGES.USER_FETCH_FAILED);
-      }
+      if (!response.ok) throw new Error('User directory request failed');
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      setUsers(data.users || []);
+      setTotalCount(data.total || 0);
     } catch (error) {
       if (controller.signal.aborted) return;
+      setUsers([]);
+      setTotalCount(0);
+      setLoadFailed(true);
       console.error('Error fetching users:', error);
       toast.error(ERROR_MESSAGES.USER_FETCH_FAILED);
     } finally {
@@ -183,22 +148,10 @@ function Users() {
     fetchUsers();
     return () => usersRequestRef.current?.abort();
   }, [fetchUsers]);
-  const handleChange = e => {
-    const {
-      name,
-      value
-    } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
-    }
-  };
+  const { formData, errors, handleChange, handleSubmit, creating } = useUserCreation(ownInstitution, () => {
+    setShowForm(false);
+    fetchUsers();
+  });
   const handleEditChange = e => {
     const {
       name,
@@ -208,75 +161,6 @@ function Users() {
       ...prev,
       [name]: value
     }));
-  };
-  const validateForm = () => {
-    const newErrors = {};
-    if (!formData.name || !formData.name.trim()) {
-      newErrors.name = VALIDATION_MESSAGES.USER_NAME_REQUIRED;
-      toast.error(VALIDATION_MESSAGES.USER_NAME_REQUIRED);
-    }
-    if (!formData.email || !formData.email.trim()) {
-      newErrors.email = VALIDATION_MESSAGES.USER_EMAIL_REQUIRED;
-      toast.error(VALIDATION_MESSAGES.USER_EMAIL_REQUIRED);
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      newErrors.email = VALIDATION_MESSAGES.USER_EMAIL_INVALID;
-      toast.error(VALIDATION_MESSAGES.USER_EMAIL_INVALID);
-    }
-    if (!formData.college_name || !formData.college_name.trim()) {
-      newErrors.college_name = VALIDATION_MESSAGES.USER_COLLEGE_REQUIRED;
-      toast.error(VALIDATION_MESSAGES.USER_COLLEGE_REQUIRED);
-    }
-    if (formData.role === 'student') {
-      if (!formData.roll_number || !formData.roll_number.trim()) {
-        newErrors.roll_number = VALIDATION_MESSAGES.USER_ROLL_NUMBER_REQUIRED;
-        toast.error(VALIDATION_MESSAGES.USER_ROLL_NUMBER_REQUIRED);
-      }
-      if (!formData.department || !formData.department.trim()) {
-        newErrors.department = VALIDATION_MESSAGES.USER_DEPARTMENT_REQUIRED;
-        toast.error(VALIDATION_MESSAGES.USER_DEPARTMENT_REQUIRED);
-      }
-    }
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-  const handleSubmit = async e => {
-    e.preventDefault();
-    if (!validateForm()) return;
-    try {
-      const token = accessToken || localStorage.getItem('accessToken');
-      const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.USERS.CREATE}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token && {
-            'Authorization': `Bearer ${token}`
-          })
-        },
-        body: JSON.stringify(formData)
-      });
-      if (response.ok) {
-        setShowForm(false);
-        setFormData({
-          name: '',
-          email: '',
-          role: 'student',
-          college_name: '',
-          roll_number: '',
-          department: '',
-          section: '1',
-          degree: ''
-        });
-        setErrors({});
-        toast.success(SUCCESS_MESSAGES.USER_CREATED);
-        fetchUsers();
-      } else {
-        const data = await response.json();
-        toast.error(data.error || ERROR_MESSAGES.USER_CREATE_FAILED);
-      }
-    } catch (error) {
-      console.error('Error creating user:', error);
-      toast.error(ERROR_MESSAGES.USER_CREATE_FAILED);
-    }
   };
   const handleEdit = user => {
     setSelectedUser(user);
@@ -289,7 +173,6 @@ function Users() {
       degree: user.degree || ''
     });
     setShowEditModal(true);
-    setMenuOpen(null);
   };
   const handleEditSubmit = async e => {
     e.preventDefault();
@@ -373,7 +256,6 @@ function Users() {
       });
       if (response.ok) {
         toast.success('OTP has been resent successfully');
-        setMenuOpen(null);
       } else {
         const data = await response.json();
         toast.error(data.error || 'Failed to resend OTP');
@@ -389,14 +271,9 @@ function Users() {
     setSelectedUser(user);
     setDeleteError(null);
     setShowDeleteModal(true);
-    setMenuOpen(null);
   };
   const handleDeleteConfirm = async () => {
     if (!userToDelete) return;
-    if (selectedUser && isOnlyCollegeAdmin(selectedUser)) {
-      setDeleteError('At least one college admin is required for this institution. Cannot delete the last college admin.');
-      return;
-    }
     try {
       const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.USERS.DELETE(userToDelete)}`, {
         method: 'DELETE',
@@ -478,11 +355,15 @@ function Users() {
     try {
       const XLSX = await import('xlsx');
       const workbook = XLSX.read(await bulkUploadData.file.arrayBuffer(), {
-        type: 'array',
-        sheetRows: 5002
+        type: 'array'
       });
       const worksheet = workbook.Sheets[workbook.SheetNames[0]];
       if (!worksheet) throw new Error('No worksheet found. Upload the Excel template.');
+      // A bounded read can silently omit students after a run of blank rows.
+      const range = worksheet['!ref'];
+      if (range && XLSX.utils.decode_range(range).e.r >= 5002) {
+        throw new Error('The worksheet extends beyond row 5,002. Remove blank rows or split the file and try again.');
+      }
       const rows = XLSX.utils.sheet_to_json(worksheet, {
         defval: '',
         raw: false
@@ -525,13 +406,6 @@ function Users() {
       setBulkUploadLoading(false);
     }
   };
-  const isOnlyCollegeAdmin = user => {
-    if (user.role !== 'college_admin' || !user.college_name) {
-      return false;
-    }
-    const collegeAdminsCount = users.filter(u => u.role === 'college_admin' && u.college_name === user.college_name).length;
-    return collegeAdminsCount <= 1;
-  };
   const filterCollegeOptions = useMemo(() => [{
     value: '',
     label: 'All Colleges'
@@ -556,61 +430,30 @@ function Users() {
     }} />}
 
       {showForm && <Panel className="user-form-card">
-          <div className="cz-form-title"><h2>Create New User</h2><ActionButton variant="secondary" onClick={() => setShowForm(false)}>Cancel</ActionButton></div>
-          <form onSubmit={handleSubmit}>
-            <FieldRow className="form-row">
-              <FieldGroup className="form-group">
-                <label>Name *</label>
-                <input type="text" name="name" value={formData.name} onChange={handleChange} className={errors.name ? 'error' : ''} />
-                {errors.name && <span className="error-text">{errors.name}</span>}
-              </FieldGroup>
-
-              <FieldGroup className="form-group">
-                <label>Email *</label>
-                <input type="email" name="email" value={formData.email} onChange={handleChange} className={errors.email ? 'error' : ''} />
-                {errors.email && <span className="error-text">{errors.email}</span>}
-              </FieldGroup>
-            </FieldRow>
-
+          <div className="cz-form-title"><h2>Create New User</h2><ActionButton variant="secondary" disabled={creating} onClick={() => setShowForm(false)}>Cancel</ActionButton></div>
+          <form aria-busy={creating} onSubmit={handleSubmit}>
+            <ValidationSummary errors={errors} />
             <FieldRow className="form-row">
               <FieldGroup className="form-group">
                 <label>Role *</label>
-                <ThemedSelect name="role" value={formData.role} onChange={handleChange} className="user-styled-select" options={[{
+                {ownInstitution !== null ? <input readOnly aria-label="Role" value="Student" /> : <ThemedSelect name="role" value={formData.role} disabled={creating} onChange={handleChange} className="user-styled-select" options={[{
               value: 'student',
               label: 'Student'
             }, {
               value: 'college_admin',
               label: 'College Admin'
-            }]} />
+            }]} />}
               </FieldGroup>
 
-              <div style={{
-            padding: 'var(--spacing-md)',
-            background: 'var(--accent-subtle)',
-            borderRadius: 'var(--radius-md)',
-            marginBottom: 'var(--spacing-lg)',
-            gridColumn: '1 / -1'
-          }}>
-                <p style={{
-              margin: 0,
-              fontSize: 'var(--font-size-sm)',
-              color: 'var(--accent-primary)'
-            }}>
-                  ℹ️ An OTP will be sent to the user's email. They will use it to set their password on first login.
-                </p>
-              </div>
-            </FieldRow>
-
-            <FieldRow className="form-row">
               <FieldGroup className="form-group">
                 <label>College Name *</label>
-                <ThemedSelect name="college_name" value={formData.college_name} onChange={handleChange} className={`user-styled-select${errors.college_name ? ' error' : ''}`} options={[{
+                {ownInstitution !== null ? <input aria-label="Institution" readOnly value={ownInstitution} /> : <ThemedSelect name="college_name" value={formData.college_name} disabled={creating} onChange={handleChange} className={`user-styled-select${errors.college_name ? ' error' : ''}`} options={[{
               value: '',
               label: 'Select College'
             }, ...institutions.map(institution => ({
               value: institution.name,
               label: institution.name
-            }))]} />
+            }))]} />}
                 {errors.college_name && <span className="error-text">{errors.college_name}</span>}
                 {institutions.length === 0 && <small style={{
               color: 'var(--text-secondary)',
@@ -622,17 +465,31 @@ function Users() {
               </FieldGroup>
             </FieldRow>
 
+            <FieldRow className="form-row">
+              <FieldGroup className="form-group">
+                <label>Name *</label>
+                <input type="text" name="name" value={formData.name} disabled={creating} onChange={handleChange} className={errors.name ? 'error' : ''} />
+                {errors.name && <span className="error-text">{errors.name}</span>}
+              </FieldGroup>
+
+              <FieldGroup className="form-group">
+                <label>Email *</label>
+                <input type="email" name="email" value={formData.email} disabled={creating} onChange={handleChange} className={errors.email ? 'error' : ''} />
+                {errors.email && <span className="error-text">{errors.email}</span>}
+              </FieldGroup>
+            </FieldRow>
+
             {formData.role === 'student' && <>
                 <FieldRow className="form-row">
                   <FieldGroup className="form-group">
                     <label>Roll Number *</label>
-                    <input type="text" name="roll_number" value={formData.roll_number} onChange={handleChange} className={errors.roll_number ? 'error' : ''} />
+                    <input type="text" name="roll_number" value={formData.roll_number} disabled={creating} onChange={handleChange} className={errors.roll_number ? 'error' : ''} />
                     {errors.roll_number && <span className="error-text">{errors.roll_number}</span>}
                   </FieldGroup>
 
                   <FieldGroup className="form-group">
                     <label>Department *</label>
-                    <ThemedSelect name="department" value={formData.department} onChange={handleChange} className={`user-styled-select${errors.department ? ' error' : ''}`} options={[{
+                    <ThemedSelect name="department" value={formData.department} disabled={creating} onChange={handleChange} className={`user-styled-select${errors.department ? ' error' : ''}`} options={[{
                 value: '',
                 label: 'Select Department'
               }, ...catalogDepartments.map(d => ({
@@ -644,14 +501,14 @@ function Users() {
 
                   <FieldGroup className="form-group">
                     <label>Section</label>
-                    <input type="text" name="section" value={formData.section} onChange={handleChange} placeholder="Default: 1" />
+                    <input type="text" name="section" value={formData.section} disabled={creating} onChange={handleChange} placeholder="Default: 1" />
                   </FieldGroup>
                 </FieldRow>
 
                 <FieldRow className="form-row">
                   <FieldGroup className="form-group">
                     <label>Degree</label>
-                    <ThemedSelect name="degree" value={formData.degree} onChange={handleChange} className="user-styled-select" options={[{
+                    <ThemedSelect name="degree" value={formData.degree} disabled={creating} onChange={handleChange} className="user-styled-select" options={[{
                 value: '',
                 label: 'Select Degree (optional)'
               }, ...catalogDegrees.map(d => ({
@@ -662,11 +519,12 @@ function Users() {
                 </FieldRow>
               </>}
 
+            <p className="account-help">New users need a one-time code to set their password at first sign-in.</p>
             <div className="form-actions">
-              <ActionButton variant="primary" type="submit" className="btn-primary">Create User</ActionButton>
-              <ActionButton variant="secondary" type="button" className="btn-secondary" onClick={() => setShowForm(false)}>
+              <ActionButton variant="secondary" type="button" className="btn-secondary" disabled={creating} onClick={() => setShowForm(false)}>
                 Cancel
               </ActionButton>
+              <ActionButton variant="primary" type="submit" className="btn-primary" disabled={creating}>{creating ? 'Creating...' : 'Create User'}</ActionButton>
             </div>
           </form>
         </Panel>}
@@ -691,7 +549,7 @@ function Users() {
               </FieldGroup>
               <FieldGroup className="filter-group users-filter-group">
                 <label>College</label>
-                <ThemedSelect name="college_filter" value={selectedCollege} onChange={e => setSelectedCollege(e.target.value)} size="compact" className="users-filter-select" options={filterCollegeOptions} />
+                {ownInstitution !== null ? <input aria-label="Institution" readOnly value={ownInstitution} /> : <ThemedSelect name="college_filter" value={selectedCollege} onChange={e => setSelectedCollege(e.target.value)} size="compact" className="users-filter-select" options={filterCollegeOptions} />}
               </FieldGroup>
               {selectedCollege && <ActionButton variant="secondary" onClick={() => setSelectedCollege('')} className="btn-clear-filters users-btn-clear-filters" title="Clear college filter">
                   <svg viewBox="64 64 896 896" focusable="false" width="1em" height="1em" fill="currentColor" aria-hidden="true">
@@ -703,7 +561,7 @@ function Users() {
 
           {}
           <div className="table-inner-box">
-            {loading ? <div className="loading">Loading users...</div> : users.length === 0 ? <div className="empty-state">
+            {loading ? <div className="loading">Loading users...</div> : loadFailed ? <div role="alert">{ERROR_MESSAGES.USER_FETCH_FAILED} <ActionButton type="button" variant="secondary" onClick={fetchUsers}>Retry</ActionButton></div> : users.length === 0 ? <div className="empty-state">
                 <div className="empty-state-icon">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
@@ -714,11 +572,10 @@ function Users() {
                 </div>
                 <h3>No Users Found</h3>
                 <p>Get started by creating your first user or uploading users in bulk.</p>
-              </div> : <Table aria-label="Users" stickyActions variant="embedded">
+              </div> : <Table mobileCards aria-label="Users" stickyActions variant="embedded">
                 <thead>
                   <tr>
                     <th>Name</th>
-                    <th>Email</th>
                     <th>Role</th>
                     <th>Status</th>
                     <th>Created</th>
@@ -731,8 +588,8 @@ function Users() {
                         <Link to={`/admin/users/${u.id}`} className="user-name-link">
                           {u.name}
                         </Link>
+                        <small className="directory-email">{u.email}</small>
                       </td>
-                      <td>{u.email}</td>
                       <td>
                         <span className={`role-badge role-${u.role}`}>
                           {u.role === 'college_admin' ? 'College Admin' : u.role === 'primary_admin' ? 'Primary Admin' : u.role === 'campuszen_admin' ? 'CampusZen Admin' : 'Student'}
@@ -868,7 +725,7 @@ function Users() {
       {<DialogLayer open={Boolean(showBulkUploadModal)} className="modal-overlay" onClick={() => {
       setShowBulkUploadModal(false);
       setBulkUploadData({
-        college_name: '',
+        college_name: ownInstitution ?? '',
         file: null
       });
       setBulkUploadResult(null);
@@ -896,10 +753,10 @@ function Users() {
 
               <FieldGroup className="form-group">
                 <label>College *</label>
-                <ThemedSelect name="bulk_college" value={bulkUploadData.college_name} onChange={e => setBulkUploadData(prev => ({
+                {ownInstitution !== null ? <input aria-label="Institution" readOnly value={ownInstitution} /> : <ThemedSelect name="bulk_college" value={bulkUploadData.college_name} onChange={e => setBulkUploadData(prev => ({
                 ...prev,
                 college_name: e.target.value
-              }))} className="user-styled-select" options={bulkCollegeOptions} />
+              }))} className="user-styled-select" options={bulkCollegeOptions} />}
                 {institutions.length === 0 && <small style={{
                 color: 'var(--text-secondary)',
                 marginTop: '4px',
@@ -959,7 +816,7 @@ function Users() {
                 <ActionButton variant="secondary" type="button" className="btn-secondary" onClick={() => {
                 setShowBulkUploadModal(false);
                 setBulkUploadData({
-                  college_name: '',
+                  college_name: ownInstitution ?? '',
                   file: null
                 });
                 setBulkUploadResult(null);
@@ -978,7 +835,7 @@ function Users() {
           </DialogSurface>
         </> : null}</DialogLayer>}
 
-      <ConfirmModal isOpen={showDeleteModal} onClose={handleDeleteCancel} onConfirm={handleDeleteConfirm} title="Delete User" message={selectedUser && isOnlyCollegeAdmin(selectedUser) ? `At least one college admin is required for "${selectedUser.college_name}".\n\nCannot delete ${selectedUser.name} as this institution must have at least one college admin.` : selectedUser ? `Are you sure you want to delete ${selectedUser.name}?\n This action cannot be undone.` : 'Are you sure you want to delete this user?\n This action cannot be undone.'} confirmText="Delete" cancelText="Cancel" errorMessage={deleteError} disabled={selectedUser && isOnlyCollegeAdmin(selectedUser)} />
+      <ConfirmModal isOpen={showDeleteModal} onClose={handleDeleteCancel} onConfirm={handleDeleteConfirm} title="Delete User" message={selectedUser ? `Are you sure you want to delete ${selectedUser.name}?\n This action cannot be undone.` : 'Are you sure you want to delete this user?\n This action cannot be undone.'} confirmText="Delete" cancelText="Cancel" errorMessage={deleteError} />
     </PageContent>;
 }
 export default Users;

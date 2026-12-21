@@ -63,3 +63,63 @@ test('proctoring starts after entry, ignores native blur, and counts a tab depar
     context.exitingRef.current=true;handlers.get('visibilitychange')();assert.equal(count,2);
   }
 });
+
+
+test('assessment navigation ignores overlapping actions and unlocks after failure for retry', async () => {
+  const source = fs.readFileSync('src/hooks/useExclusiveAction.js', 'utf8').replace(/^import .*\n/gm, '').replace('export default ', '');
+  const busyStates = [];
+  const context = {useRef: value => ({current: value}), useState: () => [false, value => busyStates.push(value)], useCallback: callback => callback};
+  vm.createContext(context);
+  vm.runInContext(source + '\nglobalThis.run = useExclusiveAction()[0]', context);
+  let release, advances = 0;
+  const saving = new Promise(resolve => {release = resolve});
+  const first = context.run(async () => {await saving; advances++});
+  await context.run(async () => {advances++});
+  assert.equal(advances, 0);
+  release(); await first; assert.equal(advances, 1);
+  await assert.rejects(context.run(async () => {throw new Error('offline')}), /offline/);
+  await context.run(async () => {advances++});
+  assert.equal(advances, 2);
+  assert.deepEqual(busyStates, [true, false, true, false, true, false]);
+});
+
+test('question visits and completion follow actual activity in each segment', () => {
+  const source = fs.readFileSync('src/features/user/Assessments/AssessmentTake/AssessmentTake.jsx', 'utf8');
+  const section = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+  let review = new Map();
+  const render = vm.runInNewContext(`(currentSegmentIndex, currentQuestionIndex, answers = {}, testEntered = true) => {
+    ${section('const getQuestionAnswerValue =', 'const normalizeSegmentAnswers =')}
+    ${section('const isQuestionAnswered =', 'function AssessmentTake')}
+    ${section('const currentQuestion = questions[', 'const isProgrammingQuestion =')}
+    ${section('const getQuestionStatus =', 'if (loading)')}
+    const completedSegments = assessmentData.segments.filter((segment, index) => {
+      ${section('const isCurrentSegment = index', 'const isFutureSegment =')}
+      return completed;
+    });
+    return {status: getQuestionStatus, completedSegments, answeredCount};
+  }`, {
+    questions: [1,2,3,4].map(id => ({id})),
+    assessmentData: {segments: [{id:10}, {id:20}, {id:30}]},
+    useEffect: effect => effect(),
+    useState: () => [review, update => { review = update(review); }]
+  });
+  render(0, 2, {}, false);
+  render(0, 0);
+  const fourth = render(0, 3);
+  assert.equal(fourth.status(0), 'visited');
+  assert.equal(fourth.status(1), 'not visited');
+  assert.equal(fourth.status(2), 'not visited');
+  const first = render(0, 0);
+  assert.equal(first.status(3), 'visited');
+  assert.equal(first.status(0), 'current');
+  const last = render(2, 0, {2:'yes'});
+  assert.equal(last.status(3), 'not visited');
+  assert.equal(last.status(1), 'answered');
+  assert.equal(last.answeredCount, 1);
+  assert.equal(last.completedSegments.length, 0);
+  assert.equal(render(0, 0).status(3), 'visited');
+  render(0, 0, {1:'yes', 2:'yes', 3:'yes', 4:'yes'});
+  assert.deepEqual(render(2, 0).completedSegments, [{id:10}]);
+  render(0, 0, {1:'yes', 2:'yes', 3:'yes', 4:''});
+  assert.equal(render(2, 0).completedSegments.length, 0);
+});

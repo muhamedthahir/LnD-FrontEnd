@@ -1,7 +1,8 @@
+import './questionWorkspace.css';
 import safeHtml from '../../../utils/safeHtml'
 import { PageContent, ActionButton, Panel, Toolbar } from "../../../design/Primitives";
 import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useApi } from '../../../contexts/ApiContext';
 import { API_ENDPOINTS } from "../../../constants/constants.js";
@@ -85,76 +86,30 @@ function QuestionDetail() {
         <div className="empty-state">Question not found</div>
       </PageContent>;
   }
-  return <PageContent className="question-form-page" view="QuestionDetail" backAction={<ActionButton variant="secondary" type="button" className="btn-secondary back-btn" onClick={() => navigate('/admin/questions/list')}>
+  return <PageContent className="question-form-page" view="QuestionDetail" title={question.name} backAction={<ActionButton variant="secondary" type="button" className="btn-secondary back-btn" onClick={() => navigate('/admin/questions/list')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="15 18 9 12 15 6" />
             </svg>
-            Back
+            Back to Questions
           </ActionButton>}>
-      <Toolbar className="cz-context-bar"><div><strong>{question.name}</strong><div className="page-meta"><span className="question-code">{question.code}</span><span className={`type-badge type-${question.question_type_name?.toLowerCase().replace(' ', '-')}`}>{question.question_type_name}</span>{question.level_name && <span className={`level-badge ${getLevelBadgeClass(question.level_name)}`}>
+      <Toolbar className="cz-context-bar"><div className="question-record-meta"><div className="page-meta"><span className="question-code">{question.code}</span><span className={`type-badge type-${question.question_type_name?.toLowerCase().replace(' ', '-')}`}>{question.question_type_name}</span>{question.level_name && <span className={`level-badge ${getLevelBadgeClass(question.level_name)}`}>
                 {question.level_name}
               </span>}<span className={`status-badge ${getStatusBadgeClass(question.status_name)}`}>{question.status_name}</span></div></div><ActionButton variant="primary" className="btn-primary" onClick={() => navigate(`/admin/questions/list/${id}/edit`)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
           </svg>
-          Edit
+          Edit Question
         </ActionButton></Toolbar>
 
       {}
+      <div className="question-detail-layout">
+        <div className="question-detail-primary">
       {question.description && <Panel className="detail-card">
           <h2>Problem Description</h2>
           <div className="description-content" dangerouslySetInnerHTML={{
         __html: safeHtml(question.description)
       }} />
-        </Panel>}
-
-      {}
-      <Panel className="detail-card">
-        <h2>Scoring & Time</h2>
-        <div className="info-grid">
-          <div className="info-item">
-            <span className="info-label">Points</span>
-            <span className="info-value">{question.points || 1}</span>
-          </div>
-          <div className="info-item">
-            <span className="info-label">Negative Marks</span>
-            <span className="info-value">{question.negative_marks || 0}</span>
-          </div>
-          {question.time_to_solve && <div className="info-item">
-              <span className="info-label">Time to Solve</span>
-              <span className="info-value">{question.time_to_solve} seconds</span>
-            </div>}
-        </div>
-      </Panel>
-
-      {}
-      {question.tags && question.tags.length > 0 && <Panel className="detail-card">
-          <h2>Tags</h2>
-          <div className="tags-list">
-            {question.tags.map(tag => <span key={tag.id} className="tag-badge" style={{
-          backgroundColor: `${tag.color}20`,
-          color: tag.color,
-          borderColor: tag.color
-        }}>
-                {tag.name}
-              </span>)}
-          </div>
-        </Panel>}
-
-      {}
-      {(question.explanation || question.hint) && <Panel className="detail-card">
-          <h2>Help & Explanation</h2>
-          {question.hint && <div className="hint-section">
-              <h3>Hint</h3>
-              <p>{question.hint}</p>
-            </div>}
-          {question.explanation && <div className="explanation-section">
-              <h3>Explanation</h3>
-              <div dangerouslySetInnerHTML={{
-          __html: safeHtml(question.explanation)
-        }} />
-            </div>}
         </Panel>}
 
       {}
@@ -169,7 +124,7 @@ function QuestionDetail() {
                 {option.is_correct && <span className="correct-indicator">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
                       <polyline points="20 6 9 17 4 12" />
-                    </svg>
+                    </svg> Correct
                   </span>}
               </div>)}
           </div>
@@ -179,6 +134,7 @@ function QuestionDetail() {
       {isProgramming && programmingQuestion && <>
           <Panel className="detail-card">
             <h2>Programming Configuration</h2>
+            {!programmingQuestion.time_limit && !programmingQuestion.memory_limit && !programmingQuestion.threshold && !programmingQuestion.no_of_submission_allowed && <p>No execution limits configured.</p>}
             <div className="info-grid">
               {programmingQuestion.time_limit && <div className="info-item">
                   <span className="info-label">Time Limit</span>
@@ -209,16 +165,16 @@ function QuestionDetail() {
           </Panel>
 
           {}
-          {(programmingQuestion.sample_input || programmingQuestion.sample_output) && <Panel className="detail-card">
+          {(programmingQuestion.sample_input || programmingQuestion.sample_output || programmingQuestion.constraints) && <Panel className="detail-card">
               <h2>Sample Input/Output</h2>
               <div className="io-sections">
                 {programmingQuestion.sample_input && <div className="io-section">
                     <h3>Sample Input</h3>
-                    <pre tabIndex={0} className="code-block">{programmingQuestion.sample_input}</pre>
+                    <pre tabIndex={0} aria-label="Sample input" className="code-block">{programmingQuestion.sample_input}</pre>
                   </div>}
                 {programmingQuestion.sample_output && <div className="io-section">
                     <h3>Sample Output</h3>
-                    <pre tabIndex={0} className="code-block">{programmingQuestion.sample_output}</pre>
+                    <pre tabIndex={0} aria-label="Sample output" className="code-block">{programmingQuestion.sample_output}</pre>
                   </div>}
               </div>
               {programmingQuestion.constraints && <div className="constraints-section">
@@ -269,7 +225,57 @@ function QuestionDetail() {
         </>}
 
       {}
-      {question.question_bank_id && <Panel className="detail-card link-card" onClick={() => navigate(`/admin/questions/banks/${question.question_bank_id}`)}>
+        </div>
+        <aside className="question-detail-context" aria-label="Question details">
+      {}
+      <Panel className="detail-card">
+        <h2>Scoring & Time</h2>
+        <div className="info-grid">
+          <div className="info-item">
+            <span className="info-label">Points</span>
+            <span className="info-value">{question.points ?? 1}</span>
+          </div>
+          <div className="info-item">
+            <span className="info-label">Negative Marks</span>
+            <span className="info-value">{question.negative_marks || 0}</span>
+          </div>
+          {question.time_to_solve && <div className="info-item">
+              <span className="info-label">Time to Solve</span>
+              <span className="info-value">{question.time_to_solve} seconds</span>
+            </div>}
+        </div>
+      </Panel>
+
+      {}
+      {question.tags && question.tags.length > 0 && <Panel className="detail-card">
+          <h2>Tags</h2>
+          <div className="tags-list">
+            {question.tags.map(tag => <span key={tag.id} className="tag-badge" style={{
+          backgroundColor: `${tag.color}20`,
+          color: tag.color,
+          borderColor: tag.color
+        }}>
+                {tag.name}
+              </span>)}
+          </div>
+        </Panel>}
+
+      {}
+      {(question.explanation || question.hint) && <Panel className="detail-card">
+          <h2>Help & Explanation</h2>
+          {question.hint && <div className="hint-section">
+              <h3>Hint</h3>
+              <p>{question.hint}</p>
+            </div>}
+          {question.explanation && <div className="explanation-section">
+              <h3>Explanation</h3>
+              <div dangerouslySetInnerHTML={{
+          __html: safeHtml(question.explanation)
+        }} />
+            </div>}
+        </Panel>}
+
+      {question.question_bank_id && <Panel as={Link} className="detail-card link-card" to={`/admin/questions/banks/${question.question_bank_id}`}>
           <div className="link-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -284,6 +290,8 @@ function QuestionDetail() {
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </Panel>}
+        </aside>
+      </div>
     </PageContent>;
 }
 export default QuestionDetail;

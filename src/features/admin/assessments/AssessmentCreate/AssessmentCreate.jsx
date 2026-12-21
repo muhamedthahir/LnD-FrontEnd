@@ -1,165 +1,202 @@
-import { ActionButton, FieldGroup, FieldRow, PageContent, Toolbar } from "../../../../design/Primitives";
-import { createViewStyles } from "../../../../design/viewStyles";
-const styles = createViewStyles("AssessmentCreate");
-import { useState, useEffect } from 'react';
+import "../assessmentAdmin.css";
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useApi } from '../../../../contexts/ApiContext';
 import { toast } from 'react-toastify';
-import Button from '../../../../components/Button/Button';
-import { API_ENDPOINTS } from "../../../../constants/constants.js";
+import useOwnInstitution from '../../useOwnInstitution';
+import { ActionButton, FieldGroup, FieldRow, PageContent, Panel } from '../../../../design/Primitives';
+import { createViewStyles } from '../../../../design/viewStyles';
+import { useApi } from '../../../../contexts/ApiContext';
+import { API_ENDPOINTS } from '../../../../constants/constants.js';
+
+const styles = createViewStyles('AssessmentCreate');
+const listPath = '/admin/assessments/management';
+
 function AssessmentCreate() {
+  const ownInstitution = useOwnInstitution();
   const navigate = useNavigate();
-  const {
-    apiBaseUrl,
-    accessToken
-  } = useApi();
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    institution_id: ''
-  });
-  const [errors, setErrors] = useState({});
+  const { apiBaseUrl, accessToken } = useApi();
+  const token = accessToken || localStorage.getItem('accessToken');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [institutionId, setInstitutionId] = useState('');
   const [institutions, setInstitutions] = useState([]);
-  const [saving, setSaving] = useState(null);
-  const getAuthHeader = () => ({
-    'Content-Type': 'application/json',
-    'Authorization': `Bearer ${accessToken || localStorage.getItem('accessToken')}`
-  });
-  useEffect(() => {
-    const fetchDropdownData = async () => {
+  const [optionsStatus, setOptionsStatus] = useState('loading');
+  const [retry, setRetry] = useState(0);
+  const [titleError, setTitleError] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [created, setCreated] = useState(false);
+  const titleInput = useRef(null);
+  const outcome = useRef(null);
+  const submitted = useRef(false);
+  const mounted = useRef(false);
+  const locked = saving || created;
+  const dirty = Boolean(title || description || institutionId);
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useLayoutEffect(() => {
+    setInstitutionId('');
+    setInstitutions([]);
+    setOptionsStatus('loading');
+    if (ownInstitution !== null || !apiBaseUrl) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function loadOptions() {
       try {
-        const instRes = await fetch(`${apiBaseUrl}${API_ENDPOINTS.INSTITUTIONS.ALL}`, {
-          headers: getAuthHeader()
+        const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.INSTITUTIONS.ALL}`, {
+          signal, headers: { Authorization: `Bearer ${token}` }
         });
-        if (instRes.ok) {
-          const data = await instRes.json();
-          setInstitutions(data.institutions || data || []);
+        if (!response.ok) throw new Error('Unable to load institutions');
+        const data = await response.json();
+        const rows = data?.institutions ?? data;
+        if (!Array.isArray(rows) || rows.some(row => row?.id == null || typeof row.name !== 'string')) {
+          throw new Error('Invalid institution list');
         }
-      } catch (error) {
-        console.error('Error fetching dropdown data:', error);
+        if (signal.aborted) return;
+        setInstitutions(rows);
+        setOptionsStatus('ready');
+      } catch {
+        if (!signal.aborted) setOptionsStatus('error');
       }
-    };
-    if (apiBaseUrl) fetchDropdownData();
-  }, [apiBaseUrl, accessToken]);
-  const validateForm = () => {
-    const newErrors = {};
-    if (!formData.title.trim()) {
-      newErrors.title = 'Assessment title is required';
     }
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-  const handleSave = async (continueToEdit = false) => {
-    if (!validateForm() || saving) return;
-    const mode = continueToEdit ? 'continue' : 'draft';
+    loadOptions();
+    return () => controller.abort();
+  }, [apiBaseUrl, token, ownInstitution, retry]);
+
+  useEffect(() => {
+    if (saveError || created) outcome.current?.focus();
+  }, [saveError, created]);
+
+  function cancel() {
+    if (submitted.current && !created) return;
+    if (created || !dirty || window.confirm('Discard your changes and return to Assessments?')) {
+      navigate(listPath);
+    }
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (submitted.current) return;
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      setTitleError(true);
+      titleInput.current.focus();
+      return;
+    }
+    const edit = event.nativeEvent.submitter?.value === 'edit';
+    const payload = { title: trimmedTitle, description };
+    if (ownInstitution === null && institutionId) payload.institution_id = institutionId;
+
+    submitted.current = true;
+    setSaving(true);
+    setSaveError('');
+    let response;
     try {
-      setSaving(mode);
-      const response = await fetch(`${apiBaseUrl}/api/assessment/assessments`, {
+      response = await fetch(`${apiBaseUrl}/api/assessment/assessments`, {
         method: 'POST',
-        headers: getAuthHeader(),
-        body: JSON.stringify(formData)
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload)
       });
-      if (!response.ok) throw new Error('Failed to create assessment');
-      const data = await response.json();
-      toast.success('Assessment created successfully!');
-      if (continueToEdit) {
-        navigate(`/admin/assessments/${data.assessment.id}/edit`);
-      } else {
-        navigate('/admin/assessments/management');
-      }
-    } catch (error) {
-      console.error('Error creating assessment:', error);
-      toast.error('Failed to create assessment');
-    } finally {
-      setSaving(null);
+      if (!response.ok) throw new Error('Draft creation failed');
+    } catch {
+      if (!mounted.current) return;
+      submitted.current = false;
+      setSaving(false);
+      setSaveError(response ? 'Could not save the draft. Please try again.' :
+        'Could not confirm the save. Check Assessments before trying again.');
+      return;
     }
-  };
-  return <PageContent className={styles.assessmentCreatePage} view="AssessmentCreate" backAction={<ActionButton variant="secondary" className={styles.backBtn} onClick={() => navigate('/admin/assessments/management')}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
-              <path d="M19 12H5M12 19l-7-7 7-7" />
-            </svg>
-          </ActionButton>}>
-      <Toolbar className="cz-context-bar"><div className={styles.headerLeft}></div></Toolbar>
 
-      <div className={styles.createContent}>
-        <div className={styles.formCard}>
-          <div className={styles.formSection}>
-            <h3>Basic Information</h3>
-            <p className={styles.sectionDesc}>Enter the basic details for your assessment</p>
+    // A successful POST is final even when its response cannot open the editor.
+    if (!mounted.current) return;
+    try {
+      let destination = listPath;
+      if (edit) {
+        const data = await response.json();
+        const id = data?.assessment?.id;
+        if (!['string', 'number'].includes(typeof id) || !/^[1-9]\d*$/.test(String(id))) {
+          throw new Error('Missing assessment ID');
+        }
+        destination = `/admin/assessments/${id}/edit`;
+      }
+      if (!mounted.current) return;
+      await navigate(destination, { replace: true });
+      toast.success('Draft saved.');
+    } catch {
+      if (!mounted.current) return;
+      setSaving(false);
+      setCreated(true);
+    }
+  }
 
-            <FieldGroup className={styles.formGroup}>
-              <label htmlFor="title">
-                Assessment Title <span className={styles.required}>*</span>
-              </label>
-              <input type="text" id="title" value={formData.title} onChange={e => setFormData({
-              ...formData,
-              title: e.target.value
-            })} className={errors.title ? styles.error : ''} placeholder="Enter a descriptive title for your assessment" />
-              {errors.title && <span className={styles.errorText}>{errors.title}</span>}
-            </FieldGroup>
-
-            <FieldGroup className={styles.formGroup}>
-              <label htmlFor="description">Description</label>
-              <textarea id="description" value={formData.description} onChange={e => setFormData({
-              ...formData,
-              description: e.target.value
-            })} placeholder="Describe what this assessment covers and its objectives" rows="4" />
-            </FieldGroup>
-          </div>
-
-          <div className={styles.formSection}>
-            <h3>Classification</h3>
-            <p className={styles.sectionDesc}>Categorize your assessment for better organization</p>
-
-            <FieldRow className={styles.formRow}>
-              <FieldGroup className={styles.formGroup}>
-                <label htmlFor="institution">Institution</label>
-                <select id="institution" value={formData.institution_id} onChange={e => setFormData({
-                ...formData,
-                institution_id: e.target.value
-              })}>
-                  <option value="">Select Institution (Optional)</option>
-                  {institutions.map(inst => <option key={inst.id} value={inst.id}>{inst.name}</option>)}
-                </select>
-                <span className={styles.helpText}>Associate this assessment with an institution</span>
-              </FieldGroup>
-            </FieldRow>
-          </div>
-
-          <div className={`${styles.formSection} ${styles.infoSection}`}>
-            <div className={styles.infoIcon}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="24" height="24">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M12 16v-4M12 8h.01" />
-              </svg>
-            </div>
-            <div className={styles.infoContent}>
-              <h4>What's Next?</h4>
-              <p>After creating the assessment, you'll be able to:</p>
-              <ul>
-                <li>Add segments to structure your assessment</li>
-                <li>Add programming and MCQ questions to each segment</li>
-                <li>Create configurations with timing, proctoring, and scoring settings</li>
-                <li>Invite users to take the assessment</li>
-              </ul>
-            </div>
-          </div>
+  return <PageContent className={styles.assessmentCreatePage} view="AssessmentCreate"
+    backAction={<ActionButton className={styles.backBtn} aria-label="Back to Assessments" onClick={cancel} disabled={saving}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
+        <path d="M19 12H5M12 19l-7-7 7-7" />
+      </svg>
+    </ActionButton>}>
+    {created ? <div className={styles.formCard}>
+      <p ref={outcome} tabIndex={-1} role="status">Draft saved. Open Assessments to continue editing it.</p>
+      <a href={listPath}>Open Assessments</a>
+    </div> : <form className={styles.createContent} onSubmit={handleSubmit} noValidate>
+      <Panel className={styles.formCard}>
+        <div className={styles.formSection}>
+          <h2>Basic information</h2>
+          <FieldGroup className={styles.formGroup}>
+            <label htmlFor="title">Assessment title <span className={styles.required}>*</span></label>
+            <input id="title" ref={titleInput} required disabled={locked} value={title}
+              className={titleError ? styles.error : ''} placeholder="Enter a descriptive title for your assessment"
+              onChange={event => {
+                setTitle(event.target.value);
+                if (event.target.value.trim()) setTitleError(false);
+              }} />
+            {titleError && <span role="alert" className={styles.errorText}>Enter an assessment title.</span>}
+          </FieldGroup>
+          <FieldGroup className={styles.formGroup}>
+            <label htmlFor="description">Description</label>
+            <textarea id="description" disabled={locked} value={description} onChange={event => setDescription(event.target.value)}
+              placeholder="Describe what this assessment covers and its objectives" rows="4" />
+          </FieldGroup>
         </div>
-
-        <div className={styles.actionBar}>
-          <Button variant="secondary" onClick={() => navigate('/admin/assessments/management')} disabled={!!saving}>
-            Cancel
-          </Button>
-          <div className={styles.actionGroup}>
-            <Button variant="outline" onClick={() => handleSave(false)} disabled={!!saving}>
-              {saving === 'draft' ? 'Saving...' : 'Save as Draft'}
-            </Button>
-            <Button variant="primary" onClick={() => handleSave(true)} disabled={!!saving}>
-              {saving === 'continue' ? 'Saving...' : 'Create & Add Segments'}
-            </Button>
-          </div>
+        <div className={styles.formSection}>
+          <h2>Institution assignment</h2>
+          <FieldRow className={styles.formRow}>
+            <FieldGroup className={styles.formGroup}>
+              <label htmlFor="institution">Institution</label>
+              {ownInstitution !== null ?
+                <input id="institution" readOnly disabled={locked} value={ownInstitution || 'Your institution'} /> :
+                <select id="institution" disabled={locked || optionsStatus !== 'ready' || !institutions.length}
+                  value={institutionId} onChange={event => setInstitutionId(event.target.value)}>
+                  <option value="">No institution</option>
+                  {institutions.map(inst => <option key={inst.id} value={inst.id}>{inst.name}</option>)}
+                </select>}
+              <small className={styles.helpText}>{ownInstitution !== null ?
+                'Your institution is assigned automatically.' : 'Leave blank to save without an institution.'}</small>
+              {ownInstitution === null && optionsStatus === 'loading' && <span role="status">Loading institutions…</span>}
+              {ownInstitution === null && optionsStatus === 'ready' && !institutions.length &&
+                <span role="status">No institutions available.</span>}
+              {ownInstitution === null && optionsStatus === 'error' && <div role="alert">
+                Could not load institutions. <ActionButton disabled={locked} onClick={() => setRetry(count => count + 1)}>Retry</ActionButton>
+              </div>}
+            </FieldGroup>
+          </FieldRow>
+        </div>
+        <p className="assessment-draft-note">After saving, you can add segments, questions and timing settings in the assessment editor.</p>
+      </Panel>
+      <div className="assessment-save-status" role="status">{saving && 'Saving draft…'}</div>
+      {saveError && <p ref={outcome} tabIndex={-1} role="alert" className={styles.errorText}>{saveError}</p>}
+      <div className={styles.actionBar}>
+        <ActionButton type="button" onClick={cancel} disabled={locked}>Cancel</ActionButton>
+        <div className={styles.actionGroup}>
+          <ActionButton type="submit" value="list" variant="outline" disabled={locked}>Save draft &amp; return to list</ActionButton>
+          <ActionButton type="submit" value="edit" variant="primary" disabled={locked}>Save draft &amp; add segments</ActionButton>
         </div>
       </div>
-    </PageContent>;
+    </form>}
+  </PageContent>;
 }
 export default AssessmentCreate;

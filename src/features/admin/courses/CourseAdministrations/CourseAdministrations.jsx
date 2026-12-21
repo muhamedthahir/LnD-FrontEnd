@@ -1,3 +1,5 @@
+import '../courseDelivery.css';
+import useOwnInstitution from '../../useOwnInstitution';
 import { ActionButton, Toolbar, FieldGroup, Panel, FieldRow, PageContent } from "../../../../design/Primitives";
 import { DialogLayer, DialogSurface } from "../../../../design/Dialog";
 import { useState, useEffect, useMemo } from 'react';
@@ -11,6 +13,7 @@ import { API_ENDPOINTS } from "../../../../constants/constants.js";
 import ConfirmModal from '../../../../components/ConfirmModal/ConfirmModal';
 import { toDateTimeInput } from '../../../../utils/localDateTime';
 function CourseAdministrations() {
+  const ownInstitution = useOwnInstitution();
   const {
     user
   } = useOutletContext();
@@ -43,7 +46,7 @@ function CourseAdministrations() {
     courseId: '',
     startTime: '',
     endTime: '',
-    college: '',
+    college: ownInstitution ?? '',
     candidateType: 'group',
     groupDegree: '',
     groupDepartment: '',
@@ -264,6 +267,7 @@ function CourseAdministrations() {
     setFormData({
       administrationName: '',
       displayId: generateDisplayId(),
+      college: ownInstitution ?? '',
       category: '',
       competencyLevel: '',
       courseId: '',
@@ -293,7 +297,7 @@ function CourseAdministrations() {
       courseId: admin.courseId || '',
       startTime: toDateTimeInput(admin.startDate),
       endTime: toDateTimeInput(admin.endDate),
-      college: admin.college || '',
+      college: ownInstitution ?? admin.college ?? '',
       candidateType: 'group',
       groupDegree: '',
       groupDepartment: '',
@@ -315,7 +319,7 @@ function CourseAdministrations() {
       courseId: '',
       startTime: '',
       endTime: '',
-      college: '',
+      college: ownInstitution ?? '',
       candidateType: 'group',
       groupDegree: '',
       groupDepartment: '',
@@ -548,7 +552,7 @@ function CourseAdministrations() {
   return <PageContent className="groups-page" view="CourseAdministrations">
 
 
-      {loading ? <div className="loading">Loading administrations...</div> : <div className="groups-table-card">
+      {loading ? <div role="status" className="loading">Loading administrations...</div> : <div className="groups-table-card">
           <div className="table-container">
             <div className="filters-section">
               <Toolbar className="filters"><div className="cz-filter-actions"><ActionButton variant="primary" className="btn-primary" onClick={handleCreateAdministration}>
@@ -566,7 +570,7 @@ function CourseAdministrations() {
                     <option value="draft">Draft</option>
                   </select>
                 </FieldGroup>
-                <FieldGroup className="filter-group">
+                {ownInstitution === null && <FieldGroup className="filter-group">
                   <label>College</label>
                   <select value={filters.college} onChange={e => handleFilterChange('college', e.target.value)} className="filter-select">
                     <option value="">All Colleges</option>
@@ -574,11 +578,11 @@ function CourseAdministrations() {
                         {college}
                       </option>)}
                   </select>
-                </FieldGroup>
+                </FieldGroup>}
                 {(filters.courseName || filters.status !== 'all' || filters.college) && <ActionButton variant="secondary" onClick={handleClearFilters} className="btn-clear-filters" title="Clear all filters">
                     <svg viewBox="64 64 896 896" focusable="false" width="1em" height="1em" fill="currentColor" aria-hidden="true">
                       <path d="M899.1 869.6l-53-305.6H864c14.4 0 26-11.6 26-26V346c0-14.4-11.6-26-26-26H618V138c0-14.4-11.6-26-26-26H432c-14.4 0-26 11.6-26 26v182H160c-14.4 0-26 11.6-26 26v192c0 14.4 11.6 26 26 26h17.9l-53 305.6a25.95 25.95 0 0025.6 30.4h723c1.5 0 3-.1 4.4-.4a25.88 25.88 0 0021.2-30zM204 390h272V182h72v208h272v104H204V390zm468 440V674c0-4.4-3.6-8-8-8h-48c-4.4 0-8 3.6-8 8v156H416V674c0-4.4-3.6-8-8-8h-48c-4.4 0-8 3.6-8 8v156H202.8l45.1-260H776l45.1 260H672z"></path>
-                    </svg>
+                    </svg> Clear filters
                   </ActionButton>}
               </Toolbar>
             </div>
@@ -587,7 +591,7 @@ function CourseAdministrations() {
                 <h3>No Administrations Match Your Filters</h3>
                 <p>Try adjusting your filters or create a new administration.</p>
               </div> : <div className="table-wrapper">
-                <Table aria-label="Course Administrations" stickyActions>
+                <Table mobileCards aria-label="Course Administrations" stickyActions>
                   <thead>
                     <tr>
                       <th>ID</th>
@@ -618,6 +622,7 @@ function CourseAdministrations() {
                                 <line x1="15" y1="9" x2="9" y2="15"></line>
                                 <line x1="9" y1="9" x2="15" y2="15"></line>
                               </svg>}
+                            <span>{admin.status === 'published' ? 'Published' : 'Draft'}</span>
                           </div>
                         </td>
                         <td>{admin.totalInvites || 0}</td>
@@ -629,7 +634,7 @@ function CourseAdministrations() {
                                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                                                 <circle cx="12" cy="12" r="3"></circle>
-                                              </svg>
+                                              </svg> View
                                             </ActionButton>
                                             <ActionButton variant="danger" className="btn-delete" type="button" onClick={() => setAdministrationToDelete(admin)} title="Delete administration">
                                               Delete
@@ -678,13 +683,13 @@ function CourseAdministrations() {
 
                   <FieldGroup className="form-group">
                     <label>College Name <span className="required">*</span></label>
-                    <select value={formData.college} onChange={e => setFormData({
+                    {ownInstitution !== null ? <input aria-label="Institution" readOnly value={ownInstitution} /> : <select value={formData.college} onChange={e => setFormData({
                 ...formData,
                 college: e.target.value
               })} className={errors.college ? 'error' : ''} disabled={!!editingAdministration}>
                       <option value="">Select College</option>
                       {colleges.map(college => <option key={college} value={college}>{college}</option>)}
-                    </select>
+                    </select>}
                     {errors.college && <div className="error-text">{errors.college}</div>}
                   </FieldGroup>
 

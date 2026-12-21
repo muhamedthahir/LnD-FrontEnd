@@ -1,0 +1,89 @@
+.cz-page[data-view=Playground] {
+  max-width: none;
+}
+.cz-page[data-view=Playground] .czv-Playground-toolbar {
+  gap: .75rem;
+  align-items: center;
+}
+.czv-Playground-toolbarActions {
+  flex-wrap: wrap;
+}
+.czv-Playground-projectInfo {
+  flex: 1 1 auto;
+  min-height: 2.5rem;
+}
+.czv-Playground-projectName {
+  overflow-wrap: anywhere;
+}
+.czv-Playground-tab {
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+.czv-Playground-previewHeader {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+.czv-Playground-consoleToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+}
+.czv-Playground-logLine {
+  overflow-wrap: anywhere;
+  padding-block: .25rem;
+  font-size: .8125rem;
+}
+.czv-Playground-log_error {
+  color: var(--error);
+}
+.czv-Playground-widthIndicator {
+  position: absolute;
+  top: .625rem;
+  right: .75rem;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  padding: .15rem .45rem;
+  border-radius: .375rem;
+  font: .75rem var(--font-mono);
+  z-index: 1;
+}
+@media (max-width: 768px) {
+  .cz-page[data-view=Playground] .czv-Playground-sidebar {
+    max-height: none;
+  }
+  .czv-Playground-projectList {
+    max-height: 12rem;
+  }
+  .czv-Playground-toolbar .czv-Playground-titleInput {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: none;
+  }
+  .czv-Playground-toolbarActions {
+    flex: 1 1 auto;
+  }
+  .czv-Playground-workspace {
+    overflow: visible;
+  }
+}
+
+.cz-page[data-view=Playground] .czv-Playground-toolbar {
+  padding: .75rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+}
+
+.cz-page[data-view=Playground] .czv-Playground-previewHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  background: var(--bg-card);
+}
+
+.cz-page[data-view=Playground] .czv-Playground-previewHeader h2 { font-size: .9375rem; }
+.cz-page[data-view=Playground] .czv-Playground-widthIndicator { position: static; white-space: nowrap; color: var(--text-secondary); }
+.cz-page[data-view=Playground] .czv-Playground-resizer:focus-visible { outline-offset: -2px; }

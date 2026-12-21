@@ -1,4 +1,5 @@
-import { PageContent } from "../../../design/Primitives";
+import './assessmentPresentation.css';
+import { EmptyState, LoadingState, Panel, PageContent, Toolbar } from "../../../design/Primitives";
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '../../../contexts/ApiContext';
@@ -18,6 +19,8 @@ function Assessments() {
   } = useApi();
   const [assessments, setAssessments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retaking, setRetaking] = useState(false);
   const [activeTab, setActiveTab] = useState('in_progress');
   const getAuthHeader = () => ({
     'Content-Type': 'application/json',
@@ -27,7 +30,8 @@ function Assessments() {
     if (!apiBaseUrl) return;
     try {
       setLoading(true);
-      const response = await fetch(`${apiBaseUrl}/api/assessment/my-assessments`, {
+      setLoadError(false);
+      const response = await fetch(`${apiBaseUrl}/api/assessment/my-assessments?pageSize=100`, {
         headers: getAuthHeader()
       });
       if (response.ok) {
@@ -40,14 +44,22 @@ function Assessments() {
           start_date_time: assessment.start_date_time || assessment.startDateTime,
           end_date_time: assessment.end_date_time || assessment.endDateTime
         }));
-        console.log('Fetched assessments:', normalizedAssessments.length, normalizedAssessments);
+        const remaining = Number(data.totalPages) || 1;
+        for (let page = 2; page <= remaining; page++) {
+          const next = await fetch(`${apiBaseUrl}/api/assessment/my-assessments?pageSize=100&page=${page}`, {headers: getAuthHeader()});
+          if (!next.ok) throw new Error('Unable to load assessment list');
+          const body = await next.json();
+          normalizedAssessments.push(...body.assessments.map(item => ({ ...item, total_duration: item.total_duration ?? item.total_time })));
+        }
         setAssessments(normalizedAssessments);
       } else {
         const errorData = await response.json().catch(() => ({}));
         console.error('Error fetching assessments:', errorData);
+        setLoadError(true);
       }
     } catch (error) {
       console.error('Error fetching assessments:', error);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -87,6 +99,7 @@ function Assessments() {
         color: 'expired',
         canStart: false
       },
+      ABANDONED: { label: 'Abandoned', color: 'expired', canStart: false },
       EXPIRED: {
         label: 'Expired',
         color: 'expired',
@@ -166,11 +179,13 @@ function Assessments() {
     navigate(`/user/assessments/${mappingId}/results`);
   };
   const handleRetake = async assessment => {
+    if (retaking) return;
     const mappingId = assessment.user_mapping_id || assessment.id;
     if (!mappingId) {
       toast.error('Invalid assessment data');
       return;
     }
+    setRetaking(true);
     try {
       const response = await fetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/retake`, {
         method: 'POST',
@@ -188,12 +203,14 @@ function Assessments() {
     } catch (error) {
       console.error('Error starting retake:', error);
       toast.error('Failed to start retake');
+    } finally {
+      setRetaking(false);
     }
   };
-  const canRetake = assessment => ['COMPLETED', 'SUBMITTED', 'DISQUALIFIED'].includes(assessment.status) && (assessment.total_attempts || 1) < (assessment.max_attempts || 1);
+  const canRetake = assessment => assessment.can_retake === true;
   const inProgressCount = assessments.filter(a => ['IN_PROGRESS', 'PAUSED'].includes(a.status)).length;
   const notStartedCount = assessments.filter(a => ['INVITED', 'NOT_STARTED'].includes(a.status)).length;
-  const completedCount = assessments.filter(a => ['COMPLETED', 'SUBMITTED', 'DISQUALIFIED', 'EXPIRED'].includes(a.status)).length;
+  const completedCount = assessments.filter(a => ['COMPLETED', 'SUBMITTED', 'DISQUALIFIED', 'EXPIRED', 'ABANDONED'].includes(a.status)).length;
   const tabs = [{
     id: 'in_progress',
     label: 'In Progress',
@@ -217,7 +234,7 @@ function Assessments() {
         filtered = assessments.filter(a => ['INVITED', 'NOT_STARTED'].includes(a.status));
         break;
       case 'completed':
-        filtered = assessments.filter(a => ['COMPLETED', 'SUBMITTED', 'DISQUALIFIED', 'EXPIRED'].includes(a.status));
+        filtered = assessments.filter(a => ['COMPLETED', 'SUBMITTED', 'DISQUALIFIED', 'EXPIRED', 'ABANDONED'].includes(a.status));
         break;
       default:
         filtered = [];
@@ -231,14 +248,6 @@ function Assessments() {
     });
   };
   const filteredAssessments = getFilteredAssessments();
-  if (loading) {
-    return <PageContent className="assessments-page" view="Assessments">
-        <div className="loading-state">
-          <div className="spinner"></div>
-          <p>Loading your assessments...</p>
-        </div>
-      </PageContent>;
-  }
   const getEmptyStateMessage = () => {
     switch (activeTab) {
       case 'in_progress':
@@ -266,36 +275,37 @@ function Assessments() {
   return <PageContent className="assessments-page" view="Assessments">
 
 
-      <div className="assessments-tabs la-tabs" role="group" aria-label="Assessment status">
+      <Toolbar className="assessments-tabs la-tabs" role="group" aria-label="Assessment status">
         {tabs.map(tab => <button key={tab.id} type="button" aria-pressed={activeTab === tab.id} className={`tab-button ${activeTab === tab.id ? 'active' : ''}`} onClick={() => setActiveTab(tab.id)}>
             {tab.label}
             <span className="tab-count">{tab.count}</span>
           </button>)}
-      </div>
+      </Toolbar>
 
-      {filteredAssessments.length === 0 ? <div className="assessments-empty">
+      {loading ? <LoadingState>Loading your assessments…</LoadingState> : loadError ? <EmptyState>
+          <p role="alert">Unable to load assessments.</p>
+          <Button onClick={fetchAssessments}>Retry</Button>
+        </EmptyState> : filteredAssessments.length === 0 ? <div className="assessments-empty">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
             <path d="M9 11l3 3L22 4" />
             <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
           </svg>
           <h3>{getEmptyStateMessage().title}</h3>
           <p>{getEmptyStateMessage().message}</p>
+          {activeTab === 'in_progress' && notStartedCount > 0 && <Button variant="primary" onClick={() => setActiveTab('not_started')}>View pending assessments ({notStartedCount})</Button>}
         </div> : <div className="assessments-grid">
           {filteredAssessments.map(assessment => {
         const statusConfig = getStatusConfig(assessment.status);
-        return <div key={assessment.user_mapping_id} className="assessment-card">
-                <div className="card-header">
+        const title = assessment.display_name || assessment.administrator_name || assessment.assessment_title;
+        return <Panel as="article" key={assessment.user_mapping_id} className="assessment-card">
+                <div className="card-body">
+                  <div className="card-header">
+                  <h2>{title}</h2>
                   <span className={`la-pill status-badge ${statusConfig.color}`} data-tone={STATUS_TONES[statusConfig.color]}>
                     {statusConfig.label}
                   </span>
-                  {(assessment.max_attempts || 1) > 1 && <span className="la-pill attempts-badge">
-                      Attempt {assessment.current_attempt || assessment.attempt_number || 1} of {assessment.max_attempts}
-                    </span>}
-                </div>
-
-                <div className="card-body">
-                  <h3>{assessment.display_name || assessment.administrator_name || assessment.assessment_title}</h3>
-                  <p className="assessment-title">{assessment.assessment_title}</p>
+                  </div>
+                  {assessment.assessment_title && assessment.assessment_title !== title && <p className="assessment-title">{assessment.assessment_title}</p>}
 
                   {assessment.target_audience && <p className="target-audience">{assessment.target_audience}</p>}
 
@@ -334,7 +344,7 @@ function Assessments() {
                       </div>}
                   </div>
 
-                  {assessment.status === 'COMPLETED' && assessment.score !== undefined && <div className="score-display">
+                  {assessment.results_available && assessment.score != null && assessment.status !== 'DISQUALIFIED' && <div className="score-display">
                       <div className="score-circle">
                         <svg viewBox="0 0 36 36">
                           <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="var(--bg-tertiary)" strokeWidth="3" />
@@ -349,17 +359,22 @@ function Assessments() {
                 </div>
 
                 <div className="card-actions">
-                  {statusConfig.canStart && <Button variant="primary" onClick={() => handleStartAssessment(assessment)}>
+                  {(assessment.max_attempts || 1) > 1 && <span className="attempts-badge">
+                    Attempt {assessment.current_attempt || assessment.attempt_number || 1} of {assessment.max_attempts}
+                  </span>}
+                  {statusConfig.canStart && assessment.can_start === false && <span>Outside the assessment window</span>}
+                  {["COMPLETED", "SUBMITTED"].includes(assessment.status) && !assessment.results_available && <span>Results pending release</span>}
+                  {statusConfig.canStart && assessment.can_start !== false && <Button variant="primary" onClick={() => handleStartAssessment(assessment)}>
                       {assessment.status === 'IN_PROGRESS' ? 'Continue' : assessment.status === 'PAUSED' ? 'Resume' : assessment.status === 'INVITED' ? 'Start Assessment' : 'Start Assessment'}
                     </Button>}
-                  {['COMPLETED', 'SUBMITTED', 'DISQUALIFIED'].includes(assessment.status) && <Button variant="secondary" onClick={() => handleViewResults(assessment)}>
+                  {assessment.results_available && <Button variant="secondary" onClick={() => handleViewResults(assessment)}>
                       View Results
                     </Button>}
-                  {canRetake(assessment) && <Button variant="primary" onClick={() => handleRetake(assessment)}>
+                  {canRetake(assessment) && <Button variant="primary" disabled={retaking} onClick={() => handleRetake(assessment)}>
                       Retake
                     </Button>}
                 </div>
-              </div>;
+              </Panel>;
       })}
         </div>}
     </PageContent>;

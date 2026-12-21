@@ -88,7 +88,7 @@ function CreateInstitution() {
         <form onSubmit={handleSubmit} className="create-form">
           <ValidationSummary errors={errors} />
           <Panel className="form-section">
-            <h2>Institution Details</h2>
+            <h2>Institution details</h2>
 
             <FieldGroup className="form-group">
               <label>Institution Name <span className="required">*</span></label>
@@ -111,7 +111,7 @@ function CreateInstitution() {
 
             <FieldRow className="form-row-two">
               <FieldGroup className="form-group">
-                <label>SPOC contact number</label>
+                <label>Primary contact number</label>
                 <input type="text" name="spoc_contact_number" value={formData.spoc_contact_number} onChange={handleChange} placeholder="Optional" />
               </FieldGroup>
               <FieldGroup className="form-group">
@@ -128,7 +128,7 @@ function CreateInstitution() {
           </Panel>
 
           <Panel className="form-section">
-            <h2>College Admin Details</h2>
+            <h2>College administrator</h2>
 
             <FieldGroup className="form-group">
               <label>College Admin Name <span className="required">*</span></label>
@@ -144,17 +144,17 @@ function CreateInstitution() {
 
             <div className="info-box">
               <p>
-                An OTP will be sent to the admin&apos;s email. If the user already exists, they will be promoted to college_admin role.
+                The administrator receives a one-time code by email. An existing account gains the college administrator role.
               </p>
             </div>
           </Panel>
 
           <div className="form-actions">
-            <ActionButton variant="primary" type="submit" className="btn-primary" disabled={loading}>
-              {loading ? 'Creating...' : 'Create Institution'}
-            </ActionButton>
             <ActionButton variant="secondary" type="button" className="btn-secondary" onClick={() => navigate(INSTITUTIONS_LIST_ROUTE)} disabled={loading}>
               Cancel
+            </ActionButton>
+            <ActionButton variant="primary" type="submit" className="btn-primary" disabled={loading}>
+              {loading ? 'Creating...' : 'Create Institution'}
             </ActionButton>
           </div>
         </form>

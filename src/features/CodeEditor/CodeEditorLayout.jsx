@@ -54,18 +54,17 @@ Output: [0,1]</code></pre>
   };
   return <PageContent className={styles.codeEditorLayout} ref={containerRef} view="CodeEditorLayout">
       {}
-      <div className={styles.questionPanel} style={{
+      <section className={styles.questionPanel} aria-labelledby="coding-problem-title" style={{
       width: `${leftPanelWidth}%`
     }}>
-        <Toolbar className="cz-context-bar"><ThemeSwitch /><h1 className={`${styles.questionTitle} cz-session-title`}>{questionData.title}</h1><span className={`${styles.difficultyBadge} ${getDifficultyClass(questionData.difficulty)}`}>{questionData.difficulty}</span></Toolbar>
-        <div className={styles.questionContent}>
+        <Toolbar className={`${styles.questionHeader} cz-context-bar`}><ThemeSwitch /><h1 id="coding-problem-title" className={`${styles.questionTitle} cz-session-title`}>{questionData.title}</h1><span className={`${styles.difficultyBadge} ${getDifficultyClass(questionData.difficulty)}`}>{questionData.difficulty}</span></Toolbar>
+        <div className={styles.questionContent} tabIndex={0} role="region" aria-label="Problem and examples">
           <div className={styles.questionDescription} dangerouslySetInnerHTML={{
           __html: safeHtml(questionData.description)
         }} />
         </div>
-      </div>
+      </section>
 
-      {}
       <ResizeHandle containerRef={containerRef} value={leftPanelWidth} onChange={setLeftPanelWidth} label="Resize problem panel" className={styles.verticalResizer}>
         <div className={styles.resizerHandle}>
           <span></span>

@@ -1,3 +1,4 @@
+import '../learner-journey.css';
 import safeHtml from '../../../../utils/safeHtml'
 import { PageContent, ActionButton } from "../../../../design/Primitives";
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -474,17 +475,17 @@ function CurrentCourse() {
         </ActionButton>} title={<>{course.name || 'Course workspace'}</>}>
       <div className="current-course-header">
 
-        <ActionButton variant="secondary" className="sidebar-toggle" onClick={() => setSidebarCollapsed(!sidebarCollapsed)} aria-expanded={!sidebarCollapsed}>
+        <ActionButton variant="secondary" className="sidebar-toggle" aria-controls="course-content-outline" onClick={() => setSidebarCollapsed(!sidebarCollapsed)} aria-expanded={!sidebarCollapsed}>
           {sidebarCollapsed ? 'Show course content' : 'Hide course content'}
         </ActionButton>
       </div>
 
-      <div className="current-course-content">
+      <div className={`current-course-content${sidebarCollapsed ? " outline-collapsed" : ""}`}>
         {}
         {}
-        <aside className={`course-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+        <aside id="course-content-outline" aria-label="Course outline" hidden={sidebarCollapsed} className="course-sidebar">
           <div className="sidebar-header">
-            <h2>Course Content</h2>
+            <h2>Course outline</h2>
           </div>
           <div className="sidebar-content">
             {sections.map((section, index) => {
@@ -748,7 +749,7 @@ function CurrentCourse() {
                     }
                   }
                   return <>
-                              <div>{String(contentObj)}</div>
+                              <div>{typeof contentObj === 'object' ? 'No lesson content is available yet.' : String(contentObj)}</div>
                               {!isSegmentCompleted(selectedSegment.id) && <ActionButton variant="secondary" className="btn-mark-complete" onClick={() => handleMarkComplete(selectedSegment.id)}>
                                   Mark as Complete
                                 </ActionButton>}

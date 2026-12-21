@@ -1,5 +1,6 @@
+import '../Courses/learner-journey.css';
 import safeHtml from '../../../utils/safeHtml'
-import { PageContent, ActionButton, Panel } from "../../../design/Primitives";
+import { PageContent, ActionButton, Panel, Toolbar } from "../../../design/Primitives";
 import { DialogLayer, DialogSurface } from "../../../design/Dialog";
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
@@ -534,7 +535,7 @@ function Quiz() {
                 </svg>
                 Review Answers
               </ActionButton>
-              <ActionButton variant="secondary" className="btn-finish" onClick={handleBackToCourse}>
+              <ActionButton variant="primary" className="btn-finish" onClick={handleBackToCourse}>
                 Continue Course
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <polyline points="9 18 15 12 9 6" />
@@ -582,7 +583,7 @@ function Quiz() {
         </> : null}</DialogLayer>}
 
       {}
-      <div className="quiz-header">
+      <Toolbar className="quiz-header" aria-label="Quiz progress">
 
 
         {}
@@ -592,8 +593,8 @@ function Quiz() {
               <path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </ActionButton>
-          <span className="nav-indicator">
-            {currentQuestionIndex + 1} / {questions.length}
+          <span className="nav-indicator" role="status">
+            Question {currentQuestionIndex + 1} of {questions.length}
           </span>
           <ActionButton variant="secondary" className="nav-btn next" onClick={handleNextQuestion} disabled={currentQuestionIndex === questions.length - 1} title="Next Question" aria-label="Next Question">
             <svg viewBox="0 0 24 24" width="20" height="20">
@@ -603,21 +604,19 @@ function Quiz() {
         </div>
 
         <div className="header-right">
-          <ActionButton variant="secondary" className="btn-complete" onClick={handleCompleteQuizClick}>
-            <span className="btn-text">Complete Quiz</span>
-            <span className="btn-text-mobile">Done</span>
+          <ActionButton variant="primary" className="btn-complete" onClick={handleCompleteQuizClick}>
+            Complete Quiz
           </ActionButton>
         </div>
-      </div>
+        <progress className="quiz-progress" aria-label="Current question position" value={currentQuestionIndex + 1} max={questions.length || 1} />
+      </Toolbar>
 
-      {}
       <div className="quiz-content">
         <div className="question-main full-width">
           {currentQuestion && <div className="question-card">
               {}
               <div className="question-text">
-                <div className="question-number-badge">Question {currentQuestionIndex + 1}</div>
-                <h3 dangerouslySetInnerHTML={{
+                <h3 id="quiz-question-prompt" dangerouslySetInnerHTML={{
               __html: safeHtml(currentQuestion.name)
             }} />
                 {currentQuestion.description && <div className="question-description" dangerouslySetInnerHTML={{
@@ -636,12 +635,12 @@ function Quiz() {
                 </div>}
 
               {}
-              <div className="options-container">
+              <div className="options-container" role={isMultiSelect ? 'group' : 'radiogroup'} aria-labelledby="quiz-question-prompt">
                 {(currentQuestion.options || []).map((option, index) => {
               const isSelected = currentSelected.includes(option.id);
               const isCorrect = isSubmitted && Boolean(option.is_correct);
               const isWrong = isSubmitted && isSelected && !option.is_correct;
-              return <button type="button" role={isMultiSelect ? 'checkbox' : 'radio'} aria-checked={isSelected} aria-label={`Option ${String.fromCharCode(65 + index)}`} disabled={isSubmitted} key={option.id} className={`option-item ${isSelected ? 'selected' : ''} ${isCorrect ? 'correct' : ''} ${isWrong ? 'wrong' : ''}`} onClick={() => {
+              return <button type="button" role={isMultiSelect ? 'checkbox' : 'radio'} aria-checked={isSelected}  disabled={isSubmitted} key={option.id} className={`option-item ${isSelected ? 'selected' : ''} ${isCorrect ? 'correct' : ''} ${isWrong ? 'wrong' : ''}`} onClick={() => {
                 if (!isSubmitted) {
                   if (isMultiSelect) {
                     handleMultiSelect(currentQuestion.id, option.id);
@@ -675,7 +674,7 @@ function Quiz() {
               {}
               <div className="question-actions">
                 {}
-                {!isSubmitted && currentSelected.length > 0 && <ActionButton variant="primary" className="btn-submit-answer" onClick={handleSubmitAnswer}>
+                {!isSubmitted && <ActionButton variant="primary" disabled={currentSelected.length === 0} className="btn-submit-answer" onClick={handleSubmitAnswer}>
                     Submit Answer
                   </ActionButton>}
 

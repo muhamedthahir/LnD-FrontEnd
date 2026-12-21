@@ -1,6 +1,6 @@
 import { ActionButton, Toolbar, FieldGroup, PageContent } from "../../../design/Primitives";
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import Pagination from '../../../components/Pagination/Pagination';
 import Table from '../../../components/Table/Table';
@@ -129,7 +129,7 @@ function Institutions() {
                 </div>
                 <h3>No Institutions Found</h3>
                 <p>Get started by creating your first institution or college.</p>
-              </div> : <Table aria-label="Institutions" stickyActions variant="embedded">
+              </div> : <Table mobileCards aria-label="Institutions" stickyActions variant="embedded">
                 <thead>
                   <tr>
                     <th>Name</th>
@@ -140,7 +140,7 @@ function Institutions() {
                 </thead>
                 <tbody>
                   {institutions.map(institution => <tr key={institution.id}>
-                      <td>{institution.name}</td>
+                      <td><Link to={`/admin/institutions/${institution.id}`}>{institution.name}</Link></td>
                       <td>
                         <span className={`institution-status-badge ${institution.status === 'inactive' ? 'inactive' : 'active'}`}>
                           {institution.status === 'inactive' ? 'Inactive' : 'Active'}
@@ -149,10 +149,10 @@ function Institutions() {
                       <td>{new Date(institution.created_at).toLocaleDateString()}</td>
                       <td className="actions-cell">
                         <div className="action-buttons">
-                          <ActionButton variant="secondary" className="btn-edit" type="button" onClick={() => navigate(`/admin/institutions/${institution.id}`)} title="View institution">
+                          <ActionButton variant="secondary" className="btn-edit" type="button" onClick={() => navigate(`/admin/institutions/${institution.id}`)} aria-label={`View ${institution.name}`} title="View institution">
                             View
                           </ActionButton>
-                          <ActionButton variant="danger" className="btn-delete" type="button" onClick={() => setInstitutionToDelete(institution)} title="Delete institution">
+                          <ActionButton variant="danger" className="btn-delete" type="button" onClick={() => setInstitutionToDelete(institution)} aria-label={`Delete ${institution.name}`} title="Delete institution">
                             Delete
                           </ActionButton>
                         </div>

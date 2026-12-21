@@ -1,0 +1,18 @@
+.template-toolbar { container-type: inline-size; padding: 16px; }
+.template-fields { display: grid; grid-template-columns: minmax(220px,2fr) minmax(160px,1fr) minmax(130px,1fr) auto; gap: 12px; align-items: end; }
+.template-fields .mailer-filter-group { min-width: 0; margin: 0; width: 100%; max-width: none; }
+.template-fields .mailer-filter-group :is(input,.mailer-filter-themed) { width: 100%; max-width: none; }
+.template-fields .mailer-clear-filters { min-height: 36px; padding: 6px 10px; }
+.template-name-cell { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.template-name-cell :is(code,.template-category) { font-size: .75rem; color: var(--text-secondary); white-space: normal; }
+.cz-page .mailer-templates-table .subject-cell { white-space: normal; overflow-wrap: anywhere; max-width: 22rem; }
+.cz-page .mailer-templates-table .actions-header { text-align: right; }
+.cz-page .mailer-templates-table .row-commands svg { width: 16px; height: 16px; }
+@container (max-width: 660px) {
+  .template-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .template-fields > :first-child, .template-fields .mailer-clear-filters { grid-column: 1 / -1; }
+}
+@media (min-width:761px) {
+  .cz-page .mailer-templates-table td:first-child { width: 25%; }
+  .cz-page .mailer-templates-table :is(td,th):last-child { width: 140px; }
+}
