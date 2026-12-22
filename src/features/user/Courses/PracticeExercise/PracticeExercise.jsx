@@ -1,5 +1,8 @@
+import '../learner-journey.css';
+import safeHtml from '../../../../utils/safeHtml'
+import ResizeHandle from '../../../../design/ResizeHandle';
 import { PageContent, ActionButton, Toolbar } from "../../../../design/Primitives";
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
 import { useApi } from '../../../../contexts/ApiContext';
 import { API_ENDPOINTS } from "../../../../constants/constants.js";
@@ -26,7 +29,6 @@ function PracticeExercise() {
   const [leftPanelWidth, setLeftPanelWidth] = useState(30);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const containerRef = useRef(null);
-  const isDragging = useRef(false);
   const [selectedAnswers, setSelectedAnswers] = useState({});
   const [submittedAnswers, setSubmittedAnswers] = useState({});
   useEffect(() => {
@@ -138,25 +140,6 @@ function PracticeExercise() {
       setLoading(false);
     }
   };
-  const handleMouseDown = useCallback(e => {
-    e.preventDefault();
-    isDragging.current = true;
-    document.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('mouseup', handleMouseUp);
-  }, []);
-  const handleMouseMove = useCallback(e => {
-    if (!isDragging.current || !containerRef.current) return;
-    const containerRect = containerRef.current.getBoundingClientRect();
-    const newWidth = (e.clientX - containerRect.left) / containerRect.width * 100;
-    if (newWidth >= 20 && newWidth <= 80) {
-      setLeftPanelWidth(newWidth);
-    }
-  }, []);
-  const handleMouseUp = useCallback(() => {
-    isDragging.current = false;
-    document.removeEventListener('mousemove', handleMouseMove);
-    document.removeEventListener('mouseup', handleMouseUp);
-  }, [handleMouseMove]);
   const getDifficultyClass = difficulty => {
     switch (difficulty?.toLowerCase()) {
       case 'easy':
@@ -224,24 +207,24 @@ function PracticeExercise() {
   const totalQuestions = getTotalQuestions();
   const hasProgrammingQuestions = programmingQuestions.length > 0;
   const hasMcqQuestions = mcqQuestions.length > 0;
-  return <PageContent className="practice-exercise-page" ref={containerRef} view="PracticeExercise">
-      {}
-      <Toolbar className="cz-context-bar"><div className="header-top-row"><ActionButton className="btn-back" onClick={handleBackToCourse}>
+  return <PageContent className="practice-exercise-page" ref={containerRef} view="PracticeExercise" backAction={<ActionButton variant="secondary" className="btn-back" onClick={handleBackToCourse}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M19 12H5M12 19l-7-7 7-7" />
             </svg>
             Back to Course
-          </ActionButton><div className="practice-title"><strong>{practiceSegment?.name || 'Practice Exercise'}</strong></div>{}{totalQuestions > 0 && <div className="header-nav-row">
-            <ActionButton className="nav-btn" onClick={handlePrevQuestion} disabled={currentQuestionIndex === 0}>
+          </ActionButton>} title={<>{practiceSegment?.name || 'Practice Exercise'}</>}>
+      {}
+      <Toolbar className="cz-context-bar"><div className="header-top-row">{}{totalQuestions > 0 && <div className="header-nav-row">
+            <ActionButton variant="secondary" className="nav-btn" onClick={handlePrevQuestion} disabled={currentQuestionIndex === 0}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <polyline points="15 18 9 12 15 6" />
               </svg>
               Previous
             </ActionButton>
-            <span className="question-counter">
+            <span className="question-counter" role="status">
               Question {currentQuestionIndex + 1} of {totalQuestions}
             </span>
-            <ActionButton className="nav-btn" onClick={handleNextQuestion} disabled={currentQuestionIndex === totalQuestions - 1}>
+            <ActionButton variant="secondary" className="nav-btn" onClick={handleNextQuestion} disabled={currentQuestionIndex === totalQuestions - 1}>
               Next
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <polyline points="9 18 15 12 9 6" />
@@ -257,7 +240,7 @@ function PracticeExercise() {
           {}
           {currentQuestionType === 'programming' && currentQuestion && <div className="programming-question-layout">
               {}
-              <div className={`question-panel ${sidebarCollapsed ? 'collapsed' : ''}`} style={{
+              <section id="practice-problem" aria-label="Problem statement" className={`question-panel ${sidebarCollapsed ? 'collapsed' : ''}`} style={{
           width: sidebarCollapsed ? '0' : `${leftPanelWidth}%`
         }}>
                 {!sidebarCollapsed && <>
@@ -269,58 +252,57 @@ function PracticeExercise() {
                     </div>
                     <div className="question-content">
                       <div className="question-description" dangerouslySetInnerHTML={{
-                __html: currentQuestion.description || currentQuestion.problem_statement || ''
+                __html: safeHtml(currentQuestion.description || currentQuestion.problem_statement || '')
               }} />
 
                       {currentQuestion.constraints && <div className="question-constraints">
                           <h4>Constraints</h4>
                           <div dangerouslySetInnerHTML={{
-                  __html: currentQuestion.constraints
+                  __html: safeHtml(currentQuestion.constraints)
                 }} />
                         </div>}
 
                       {currentQuestion.input_format && <div className="question-format">
                           <h4>Input Format</h4>
                           <div dangerouslySetInnerHTML={{
-                  __html: currentQuestion.input_format
+                  __html: safeHtml(currentQuestion.input_format)
                 }} />
                         </div>}
 
                       {currentQuestion.output_format && <div className="question-format">
                           <h4>Output Format</h4>
                           <div dangerouslySetInnerHTML={{
-                  __html: currentQuestion.output_format
+                  __html: safeHtml(currentQuestion.output_format)
                 }} />
                         </div>}
 
                       {currentQuestion.sample_input && <div className="question-sample">
                           <h4>Sample Input</h4>
-                          <pre>{currentQuestion.sample_input}</pre>
+                          <pre tabIndex={0}>{currentQuestion.sample_input}</pre>
                         </div>}
 
                       {currentQuestion.sample_output && <div className="question-sample">
                           <h4>Sample Output</h4>
-                          <pre>{currentQuestion.sample_output}</pre>
+                          <pre tabIndex={0}>{currentQuestion.sample_output}</pre>
                         </div>}
                     </div>
                   </>}
-              </div>
+              </section>
 
-              {}
-              <ActionButton className="collapse-btn" onClick={() => setSidebarCollapsed(!sidebarCollapsed)} title={sidebarCollapsed ? 'Show question' : 'Hide question'}>
+              <ActionButton variant="secondary" className="collapse-btn" aria-controls="practice-problem" onClick={() => setSidebarCollapsed(!sidebarCollapsed)} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? 'Show question' : 'Hide question'}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <polyline points={sidebarCollapsed ? "9 18 15 12 9 6" : "15 18 9 12 15 6"} />
                 </svg>
               </ActionButton>
 
               {}
-              {!sidebarCollapsed && <div className="vertical-resizer" onMouseDown={handleMouseDown}>
+              {!sidebarCollapsed && <ResizeHandle containerRef={containerRef} value={leftPanelWidth} onChange={setLeftPanelWidth} label="Resize problem panel" className="vertical-resizer">
                   <div className="resizer-handle">
                     <span></span>
                     <span></span>
                     <span></span>
                   </div>
-                </div>}
+                </ResizeHandle>}
 
               {}
               <div className="editor-panel" style={{
@@ -396,7 +378,7 @@ function PracticeExercise() {
 
                 <div className="mcq-question-text">
                   <div dangerouslySetInnerHTML={{
-              __html: currentQuestion.question_text || currentQuestion.title || ''
+              __html: safeHtml(currentQuestion.question_text || currentQuestion.title || '')
             }} />
                 </div>
 
@@ -406,7 +388,7 @@ function PracticeExercise() {
               const isSubmitted = submittedAnswers[currentQuestion.id];
               const isCorrect = isSubmitted && index === currentQuestion.correct_option_index;
               const isWrong = isSubmitted && isSelected && !isCorrect;
-              return <button key={index} className={`mcq-option ${isSelected ? 'selected' : ''} ${isCorrect ? 'correct' : ''} ${isWrong ? 'wrong' : ''}`} onClick={() => !isSubmitted && handleMcqSelect(currentQuestion.id, index)} disabled={!!isSubmitted}>
+              return <button key={index} className={`mcq-option ${isSelected ? 'selected' : ''} ${isCorrect ? 'correct' : ''} ${isWrong ? 'wrong' : ''}`} onClick={() => !isSubmitted && handleMcqSelect(currentQuestion.id, index)} aria-pressed={isSelected} disabled={!!isSubmitted}>
                         <span className="option-letter">{String.fromCharCode(65 + index)}</span>
                         <span className="option-text">{option}</span>
                         {isCorrect && <svg className="option-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -420,7 +402,7 @@ function PracticeExercise() {
             })}
                 </div>
 
-                {!submittedAnswers[currentQuestion.id] && selectedAnswers[currentQuestion.id] !== undefined && <ActionButton className="btn-submit-mcq" onClick={() => handleMcqSubmit(currentQuestion.id)}>
+                {!submittedAnswers[currentQuestion.id] && <ActionButton variant="primary" disabled={selectedAnswers[currentQuestion.id] === undefined} className="btn-submit-mcq" onClick={() => handleMcqSubmit(currentQuestion.id)}>
                     Submit Answer
                   </ActionButton>}
 
@@ -442,7 +424,7 @@ function PracticeExercise() {
                 {currentQuestion.explanation && submittedAnswers[currentQuestion.id] && <div className="mcq-explanation">
                     <h4>Explanation</h4>
                     <div dangerouslySetInnerHTML={{
-              __html: currentQuestion.explanation
+              __html: safeHtml(currentQuestion.explanation)
             }} />
                   </div>}
               </div>

@@ -1,4 +1,7 @@
-import { PageContent, ActionButton } from "../../../../design/Primitives";
+import RowActions from "../../../../design/RowActions";
+import "../assessmentAdmin.css";
+import { PageContent, ActionButton, DataTable } from "../../../../design/Primitives";
+import "./ConfigurationsList-actions.css";
 import { createViewStyles } from "../../../../design/viewStyles";
 const styles = createViewStyles("ConfigurationsList");
 import { useState, useEffect, useCallback } from 'react';
@@ -112,9 +115,9 @@ function ConfigurationsList() {
         </div>
       </PageContent>;
   }
-  return <PageContent className={styles.configurationsPage} view="ConfigurationsList">
-
-
+  return <PageContent className={styles.configurationsPage} view="ConfigurationsList"
+      title={<>Assessment configurations <span className="config-count">{configurations.length}</span></>}
+      backAction={<Button variant="secondary" onClick={() => navigate('/admin/assessments/management')}>Assessments</Button>}>
       {configurations.length === 0 ? <div className={styles.emptyState}>
           <div className={styles.emptyIcon}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
@@ -124,68 +127,61 @@ function ConfigurationsList() {
           </div>
           <h3>No Configurations</h3>
           <p>Create configurations for your assessments to define how they are administered.</p>
-          <Button variant="primary" onClick={() => navigate('/admin/assessments/management')}>
-            Go to Assessments
-          </Button>
-        </div> : <div className={styles.configsGrid}>
-          {configurations.map(config => <div key={config.id} className={styles.configCard}>
-              <div className={styles.configHeader}>
-                <div>
-                  <span className={styles.configId}>{config.unique_id}</span>
-                  <h3>{config.display_name}</h3>
-                  <p className={styles.assessmentName}>{config.assessment_title}</p>
-                  {config.target_audience && <p className={styles.configAudience}>{config.target_audience}</p>}
-                </div>
-                <span className={`${styles.statusBadge} ${styles[getStatusBadgeClass(config.status)]}`}>
-                  {config.status}
-                </span>
-              </div>
 
-              <div className={styles.configDetails}>
-                <div className={styles.detailRow}>
-                  <span className={styles.detailLabel}>Users</span>
-                  <span className={styles.detailValue}>{config.user_count || 0}</span>
-                </div>
-                <div className={styles.detailRow}>
-                  <span className={styles.detailLabel}>Start</span>
-                  <span className={styles.detailValue}>{formatDateTime(config.start_date_time)}</span>
-                </div>
-                <div className={styles.detailRow}>
-                  <span className={styles.detailLabel}>End</span>
-                  <span className={styles.detailValue}>{formatDateTime(config.end_date_time)}</span>
-                </div>
-              </div>
-
-              <div className={styles.configActions}>
-                <ActionButton className={styles.actionBtn} onClick={() => navigate(`/admin/assessments/${config.assessment_id}/configurations/create?edit=${config.id}`)} title="Edit">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                  </svg>
-                </ActionButton>
-                <ActionButton className={styles.actionBtn} onClick={() => navigate(`/admin/assessments/administrators/${config.id}/users`)} title="Manage Users">
+        </div> : <DataTable mobileCards aria-label="Assessment configurations" className="config-directory">
+          <thead><tr>
+            <th>Configuration</th><th>Status</th><th>Schedule</th><th>Users</th><th>Actions</th>
+          </tr></thead>
+          <tbody>{configurations.map(config => <tr key={config.id}>
+            <td>
+              <strong>{config.display_name}</strong>
+              {config.assessment_title !== config.display_name && <span className="config-subtitle">{config.assessment_title}</span>}
+              <small>{config.unique_id}{config.target_audience && <> · {config.target_audience}</>}</small>
+            </td>
+            <td><span className={`config-state ${getStatusBadgeClass(config.status)}`}>{config.status?.toLowerCase()}</span></td>
+            <td>
+              {config.start_date_time || config.end_date_time ? <div className="config-dates">
+                <span>Start</span><time>{formatDateTime(config.start_date_time)}</time>
+                <span>End</span><time>{formatDateTime(config.end_date_time)}</time>
+              </div> : <span className="config-subtitle">No dates set</span>}
+            </td>
+            <td>{config.user_count || 0}</td>
+            <td><div className="row-commands">
+              <ActionButton variant="secondary" onClick={() => navigate(`/admin/assessments/administrators/${config.id}/users`)} aria-label={`Manage users for ${config.display_name}`} title="Manage Users">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
                     <circle cx="9" cy="7" r="4" />
                     <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
                     <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                   </svg>
+                  Manage users
                 </ActionButton>
-                <ActionButton className={styles.actionBtn} onClick={() => navigate(`/admin/assessments/${config.assessment_id}/edit`)} title="View Assessment">
+              <RowActions label={`More actions for ${config.display_name}`}>
+                <ActionButton variant="secondary" onClick={() => navigate(`/admin/assessments/${config.assessment_id}/configurations/create?edit=${config.id}`)} aria-label={`Edit ${config.display_name}`} title="Edit">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                  </svg>
+                  Edit
+                </ActionButton>
+                <ActionButton variant="secondary" onClick={() => navigate(`/admin/assessments/${config.assessment_id}/edit`)} aria-label={`View assessment for ${config.display_name}`} title="View Assessment">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
+                  View Assessment
                 </ActionButton>
-                <ActionButton className={`${styles.actionBtn} ${styles.delete}`} onClick={() => handleDeleteConfig(config.id)} title="Delete">
+                <ActionButton variant="danger" onClick={() => handleDeleteConfig(config.id)} aria-label={`Delete ${config.display_name}`} title="Delete">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                     <polyline points="3 6 5 6 21 6" />
                     <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                   </svg>
+                  Delete
                 </ActionButton>
-              </div>
-            </div>)}
-        </div>}
+              </RowActions>
+            </div></td>
+          </tr>)}</tbody>
+        </DataTable>}
       <ConfirmDialog />
     </PageContent>;
 }

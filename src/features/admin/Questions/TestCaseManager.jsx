@@ -1,3 +1,4 @@
+import './questionWorkspace.css';
 import { uploadSpreadsheet } from '../../../utils/spreadsheetImport';
 import { PageContent, ActionButton, Panel, FieldRow, FieldGroup, Toolbar } from "../../../design/Primitives";
 import { DialogLayer, DialogSurface } from "../../../design/Dialog";
@@ -107,7 +108,7 @@ function TestCaseManager() {
       is_hidden: testCase.is_hidden || false,
       should_match_exactly: testCase.should_match_exactly !== false,
       percentage_of_match: testCase.percentage_of_match || 100,
-      weight: testCase.weight || 1,
+      weight: testCase.weight ?? 1,
       order: testCase.order || 0
     });
     setEditingTestCase(testCase);
@@ -336,14 +337,14 @@ function TestCaseManager() {
         <div className="loading-state">Loading question...</div>
       </PageContent>;
   }
-  return <PageContent className="testcase-manager-page" view="TestCaseManager">
-      <Toolbar className="cz-context-bar"><div><ActionButton className="back-btn" onClick={() => navigate(`/admin/questions/list/${id}`)}>
+  return <PageContent className="testcase-manager-page" view="TestCaseManager" backAction={<ActionButton variant="secondary" className="back-btn" onClick={() => navigate(`/admin/questions/list/${id}`)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="15 18 9 12 15 6" />
             </svg>
             Back to Question
-          </ActionButton><div className="page-meta"><span className="question-code">{question?.code}</span><span className="question-name">{question?.name}</span></div></div>{!showForm && <div className="header-actions">
-            <ActionButton className="btn-secondary" onClick={handleDownloadTemplate}>
+          </ActionButton>}>
+      <Toolbar className="cz-context-bar"><div className="question-record-meta"><h2 className="question-name">{question?.name}</h2><span className="question-code">{question?.code}</span></div>{!showForm && <div className="header-actions">
+            <ActionButton variant="secondary" className="btn-secondary" onClick={handleDownloadTemplate}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="7 10 12 15 17 10"></polyline>
@@ -351,7 +352,7 @@ function TestCaseManager() {
               </svg>
               Download Template
             </ActionButton>
-            <ActionButton className="btn-secondary" onClick={openBulkUploadModal}>
+            <ActionButton variant="secondary" className="btn-secondary" onClick={openBulkUploadModal}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="17 8 12 3 7 8"></polyline>
@@ -359,7 +360,7 @@ function TestCaseManager() {
               </svg>
               Bulk Upload
             </ActionButton>
-            <ActionButton className="btn-primary" onClick={handleAddNew}>
+            <ActionButton variant="primary" className="btn-primary" onClick={handleAddNew} disabled={showForm}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
@@ -383,7 +384,7 @@ function TestCaseManager() {
                 </FieldGroup>
                 <FieldGroup className="form-group">
                   <label>Weight</label>
-                  <input type="number" value={formData.weight} onChange={e => handleChange('weight', parseFloat(e.target.value) || 1)} className="form-input" min={0} step={0.1} />
+                  <input type="number" value={formData.weight} onChange={e => handleChange('weight', e.target.value === '' ? 1 : Number(e.target.value))} className="form-input" min={0} step={0.1} />
                 </FieldGroup>
               </FieldRow>
 
@@ -415,16 +416,16 @@ function TestCaseManager() {
                 </FieldGroup>
                 {!formData.should_match_exactly && <FieldGroup className="form-group">
                     <label>Match Percentage</label>
-                    <input type="number" value={formData.percentage_of_match} onChange={e => handleChange('percentage_of_match', parseInt(e.target.value) || 100)} className="form-input" min={0} max={100} />
+                    <input type="number" value={formData.percentage_of_match} onChange={e => handleChange('percentage_of_match', e.target.value === '' ? 100 : Number(e.target.value))} className="form-input" min={0} max={100} />
                   </FieldGroup>}
               </FieldRow>
             </Panel>
 
             <div className="form-actions">
-              <ActionButton type="button" className="btn-secondary" onClick={handleCancel}>
+              <ActionButton variant="secondary" type="button" className="btn-secondary" onClick={handleCancel}>
                 Cancel
               </ActionButton>
-              <ActionButton type="submit" className="btn-primary" disabled={saving}>
+              <ActionButton variant="primary" type="submit" className="btn-primary" disabled={saving}>
                 {saving ? 'Saving...' : editingTestCase ? 'Update Test Case' : 'Create Test Case'}
               </ActionButton>
             </div>
@@ -445,7 +446,7 @@ function TestCaseManager() {
             </svg>
             <h3>No Test Cases Yet</h3>
             <p>Add test cases to validate code submissions</p>
-            <ActionButton className="btn-primary" onClick={handleAddNew}>
+            <ActionButton variant="primary" className="btn-primary" onClick={handleAddNew} disabled={showForm}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
@@ -453,11 +454,11 @@ function TestCaseManager() {
               Add First Test Case
             </ActionButton>
           </div> : <div className="testcases-grid">
-            {testCases.map((testCase, index) => <div key={testCase.id} className={`testcase-card ${!testCase.is_active ? 'inactive' : ''} ${testCase.is_hidden ? 'hidden' : ''}`}>
+            {testCases.map((testCase, index) => <article key={testCase.id} className={`testcase-card ${!testCase.is_active ? 'inactive' : ''} ${testCase.is_hidden ? 'hidden' : ''}`}>
                 <div className="testcase-card-header">
                   <div className="testcase-info">
                     <span className="testcase-number">#{index + 1}</span>
-                    <span className="testcase-name">{testCase.name}</span>
+                    <h3 className="testcase-name">{testCase.name}</h3>
                   </div>
                   <div className="testcase-badges">
                     {Boolean(testCase.is_hidden) && <span className="badge hidden" title="Hidden from users">
@@ -468,7 +469,7 @@ function TestCaseManager() {
                         Hidden
                       </span>}
                     {!testCase.is_active && <span className="badge inactive">Inactive</span>}
-                    <span className="badge weight">Weight: {testCase.weight || 1}</span>
+                    <span className="badge weight">Weight: {testCase.weight ?? 1}</span>
                   </div>
                 </div>
 
@@ -477,11 +478,11 @@ function TestCaseManager() {
                 <div className="testcase-io">
                   <div className="io-block">
                     <span className="io-label">Input</span>
-                    <pre className="io-content">{testCase.input || '(empty)'}</pre>
+                    <pre tabIndex={0} aria-label={`Input for ${testCase.name}`} className="io-content">{testCase.input || '(empty)'}</pre>
                   </div>
                   <div className="io-block">
                     <span className="io-label">Expected Output</span>
-                    <pre className="io-content">{testCase.expected_result}</pre>
+                    <pre tabIndex={0} aria-label={`Expected output for ${testCase.name}`} className="io-content">{testCase.expected_result}</pre>
                   </div>
                 </div>
 
@@ -492,12 +493,12 @@ function TestCaseManager() {
                 </div>
 
                 <div className="testcase-actions">
-                  <ActionButton className={`action-btn toggle ${testCase.is_active ? 'active' : ''}`} onClick={() => handleToggleActive(testCase)} title={testCase.is_active ? 'Deactivate' : 'Activate'}>
+                  <ActionButton variant="secondary" className={`action-btn toggle ${testCase.is_active ? 'active' : ''}`} onClick={() => handleToggleActive(testCase)} aria-label={`${testCase.is_active ? "Deactivate" : "Activate"} ${testCase.name}`} title={testCase.is_active ? 'Deactivate' : 'Activate'} aria-pressed={Boolean(testCase.is_active)}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       {testCase.is_active ? <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /> : <circle cx="12" cy="12" r="10" />}
                     </svg>
                   </ActionButton>
-                  <ActionButton className={`action-btn visibility ${testCase.is_hidden ? 'hidden' : ''}`} onClick={() => handleToggleHidden(testCase)} title={testCase.is_hidden ? 'Make Visible' : 'Hide'}>
+                  <ActionButton variant="secondary" className={`action-btn visibility ${testCase.is_hidden ? 'hidden' : ''}`} onClick={() => handleToggleHidden(testCase)} aria-label={`${testCase.is_hidden ? "Show" : "Hide"} ${testCase.name}`} title={testCase.is_hidden ? 'Make Visible' : 'Hide'} aria-pressed={Boolean(testCase.is_hidden)}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       {testCase.is_hidden ? <>
                           <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
@@ -508,16 +509,16 @@ function TestCaseManager() {
                         </>}
                     </svg>
                   </ActionButton>
-                  <ActionButton className="action-btn edit" onClick={() => handleEdit(testCase)} title="Edit">
+                  <ActionButton variant="secondary" className="action-btn edit" onClick={() => handleEdit(testCase)} aria-label={`Edit ${testCase.name}`} title="Edit">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                     </svg>
                   </ActionButton>
-                  <ActionButton className="action-btn delete" onClick={() => setDeleteModal({
+                  <ActionButton variant="danger" className="action-btn delete" onClick={() => setDeleteModal({
               show: true,
               testCase
-            })} title="Delete">
+            })} aria-label={`Delete ${testCase.name}`} title="Delete">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <polyline points="3 6 5 6 21 6" />
                       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -526,12 +527,12 @@ function TestCaseManager() {
                     </svg>
                   </ActionButton>
                 </div>
-              </div>)}
+              </article>)}
           </div>}
       </div>
 
       {}
-      {showBulkUploadModal && <DialogLayer className="modal-overlay" onClick={closeBulkUploadModal}>
+      {<DialogLayer open={Boolean(showBulkUploadModal)} className="modal-overlay" onClick={closeBulkUploadModal}>{Boolean(showBulkUploadModal) ? <>
           <DialogSurface className="modal-content bulk-upload-modal" onClick={e => e.stopPropagation()}>
             <h2>Bulk Upload Test Cases</h2>
 
@@ -551,7 +552,7 @@ function TestCaseManager() {
                 <label>Upload Excel File *</label>
                 <div className="file-input-wrapper">
                   <input ref={fileInputRef} type="file" accept=".xlsx,.xls" onChange={e => { setBulkUploadFile(e.target.files[0] || null); setBulkUploadResult(null); }} hidden tabIndex={-1} />
-                  <ActionButton type="button" className="file-input-button" onClick={() => fileInputRef.current?.click()}>
+                  <ActionButton variant="secondary" type="button" className="file-input-button" onClick={() => fileInputRef.current?.click()}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                       <polyline points="17 8 12 3 7 8"></polyline>
@@ -564,7 +565,7 @@ function TestCaseManager() {
               </FieldGroup>
 
               {bulkUploadResult && <div className={`bulk-upload-result ${bulkUploadResult.success ? 'success' : 'error'}`}>
-                  <ActionButton type="button" className="bulk-upload-close" onClick={() => setBulkUploadResult(null)} title="Close">
+                  <ActionButton variant="secondary" type="button" className="bulk-upload-close" onClick={() => setBulkUploadResult(null)} title="Close">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <line x1="18" y1="6" x2="6" y2="18"></line>
                       <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -585,16 +586,16 @@ function TestCaseManager() {
                 </div>}
 
               <div className="modal-actions">
-                <ActionButton type="button" className="btn-secondary" onClick={closeBulkUploadModal}>
+                <ActionButton variant="secondary" type="button" className="btn-secondary" onClick={closeBulkUploadModal}>
                   {bulkUploadResult?.created > 0 ? 'Done' : 'Cancel'}
                 </ActionButton>
-                <ActionButton type="submit" className="btn-primary" disabled={bulkUploadLoading || !bulkUploadFile || bulkUploadResult?.success}>
+                <ActionButton variant="primary" type="submit" className="btn-primary" disabled={bulkUploadLoading || !bulkUploadFile || bulkUploadResult?.success}>
                   {bulkUploadLoading ? 'Uploading...' : 'Upload Test Cases'}
                 </ActionButton>
               </div>
             </form>
           </DialogSurface>
-        </DialogLayer>}
+        </> : null}</DialogLayer>}
 
       {}
       <ConfirmModal isOpen={deleteModal.show} onClose={() => setDeleteModal({

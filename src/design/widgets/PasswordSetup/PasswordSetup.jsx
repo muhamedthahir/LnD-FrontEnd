@@ -3,13 +3,13 @@ import { createViewStyles } from "../../viewStyles";
 const styles = createViewStyles("PasswordSetup");
 import { FieldGroup, ActionButton } from "../../Primitives";
 import { useState } from 'react';
-import { toast } from 'react-toastify';
 import { useApi } from "../../../contexts/ApiContext";
-import { API_ENDPOINTS, SUCCESS_MESSAGES, ERROR_MESSAGES } from "../../../constants/constants";
+import { API_ENDPOINTS, ERROR_MESSAGES } from "../../../constants/constants";
 function PasswordSetup({
   userId,
   otp,
-  onComplete
+  onComplete,
+  onCancel
 }) {
   const {
     apiBaseUrl
@@ -29,12 +29,12 @@ function PasswordSetup({
       ...prev,
       [name]: value
     }));
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
-    }
+    setErrors(prev => ({
+      ...prev,
+      [name]: '',
+      submit: '',
+      confirmPassword: name === 'newPassword' && !formData.confirmPassword ? prev.confirmPassword : ''
+    }));
   };
   const validateForm = () => {
     const newErrors = {};
@@ -53,7 +53,7 @@ function PasswordSetup({
   };
   const handleSubmit = async e => {
     e.preventDefault();
-    if (!validateForm()) return;
+    if (loading || !validateForm()) return;
     setLoading(true);
     try {
       const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.AUTH.SET_PASSWORD}`, {
@@ -69,15 +69,13 @@ function PasswordSetup({
         })
       });
       if (response.ok) {
-        toast.success(SUCCESS_MESSAGES.PASSWORD_SET);
         onComplete();
       } else {
         const data = await response.json();
-        toast.error(data.error || ERROR_MESSAGES.PASSWORD_SET_FAILED);
+        setErrors({ submit: data?.error || ERROR_MESSAGES.PASSWORD_SET_FAILED });
       }
-    } catch (error) {
-      console.error('Error setting password:', error);
-      toast.error(ERROR_MESSAGES.PASSWORD_SET_FAILED);
+    } catch {
+      setErrors({ submit: ERROR_MESSAGES.PASSWORD_SET_FAILED });
     } finally {
       setLoading(false);
     }
@@ -89,19 +87,23 @@ function PasswordSetup({
 
         <form onSubmit={handleSubmit}>
           <FieldGroup className={styles.formGroup}>
-            <label>New Password *</label>
-            <input type="password" name="newPassword" value={formData.newPassword} onChange={handleChange} placeholder="Minimum 6 characters" className={errors.newPassword ? styles.error : ''} />
+            <label htmlFor="newPassword">New Password *</label>
+            <input disabled={loading} id="newPassword" autoComplete="new-password" type="password" name="newPassword" value={formData.newPassword} onChange={handleChange} placeholder="Minimum 6 characters" className={errors.newPassword ? styles.error : ''} />
             {errors.newPassword && <span className={styles.errorText}>{errors.newPassword}</span>}
           </FieldGroup>
 
           <FieldGroup className={styles.formGroup}>
-            <label>Confirm Password *</label>
-            <input type="password" name="confirmPassword" value={formData.confirmPassword} onChange={handleChange} placeholder="Re-enter your password" className={errors.confirmPassword ? styles.error : ''} />
+            <label htmlFor="confirmPassword">Confirm Password *</label>
+            <input disabled={loading} id="confirmPassword" autoComplete="new-password" type="password" name="confirmPassword" value={formData.confirmPassword} onChange={handleChange} placeholder="Re-enter your password" className={errors.confirmPassword ? styles.error : ''} />
             {errors.confirmPassword && <span className={styles.errorText}>{errors.confirmPassword}</span>}
           </FieldGroup>
 
+          {errors.submit && <p role="alert" className={styles.errorText}>{errors.submit}</p>}
           <div className={styles.formActions}>
-            <ActionButton type="submit" className={styles.btnPrimary} disabled={loading}>
+            <ActionButton variant="secondary" type="button" disabled={loading} onClick={onCancel}>
+              Back to sign in
+            </ActionButton>
+            <ActionButton variant="primary" type="submit" className={styles.btnPrimary} disabled={loading}>
               {loading ? 'Setting Password...' : 'Set Password'}
             </ActionButton>
           </div>

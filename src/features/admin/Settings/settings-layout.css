@@ -1,0 +1,37 @@
+.settings-page .settings-main { min-width: 0; }
+.settings-page .table-container { overflow-x: auto; }
+.settings-page .content-header, .settings-page .form-actions { flex-wrap: wrap; gap: .75rem; }
+@media (max-width: 760px) {
+ .settings-page .settings-content { display: flex; flex-direction: column; }
+ .settings-page .settings-sidebar { width: 100%; }
+ .settings-page .settings-nav { display: flex; flex-direction: row; overflow-x: auto; gap: .5rem; }
+ .settings-page .settings-nav .nav-item { flex: 0 0 auto; }
+}
+.cz-page[data-view='Settings'] .settings-content {
+  align-items: start;
+}
+.cz-page[data-view='Settings'] .settings-sidebar {
+  min-width: 0;
+}
+.cz-page[data-view='Settings'] .settings-main {
+  gap: .75rem;
+  padding: clamp(.75rem, 2vw, 1.25rem);
+}
+.cz-page[data-view='Settings'] .content-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: .75rem;
+  border-bottom: 1px solid var(--border-color);
+}
+.cz-page[data-view='Settings'] .content-header h2 {
+  margin: 0;
+}
+@media (max-width: 768px) {
+  .cz-page[data-view='Settings'] .settings-content {
+    align-items: stretch;
+  }
+  .cz-page[data-view='Settings'] .settings-nav {
+    flex-wrap: wrap;
+  }
+}

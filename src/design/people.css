@@ -1,0 +1,180 @@
+/* Account access */
+.cz-auth,.cz-page[data-view=ResetPassword] {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  place-items:center;
+  min-height:100dvh;
+  padding:4.5rem 1rem;
+  background:radial-gradient(ellipse at top,var(--accent-subtle),transparent 65%),var(--bg-primary);
+}
+.cz-auth .cz-auth-content,.cz-page[data-view=ResetPassword] .czv-ResetPassword-card {
+  width:min(100%,26rem);
+  padding:clamp(1.25rem,4vw,2rem);
+  border:1px solid var(--border-color);
+  border-radius:16px;
+  box-shadow:0 12px 36px #0a20470a;
+  background:var(--bg-card);
+}
+.cz-auth .cz-auth-brand,.cz-page[data-view=ResetPassword] .cz-auth-brand {
+  display:inline-flex;
+  align-items:center;
+  padding:0;
+  gap:10px;
+  margin:0 0 24px;
+  color:var(--text-primary);
+}
+.cz-auth .cz-auth-brand .cz-brand-mark,.czv-ResetPassword-card .cz-brand-mark { width:36px; height:36px; }
+.cz-auth .cz-auth-title,.cz-page[data-view=ResetPassword] .czv-ResetPassword-card h1 { font-size:1.375rem; letter-spacing:-.035em; margin:0 0 20px; }
+.cz-auth .czv-Login-formOptions { flex-wrap:wrap; margin:14px 0 20px; font-size:.8125rem; }
+.cz-auth .czv-Login-rememberMe { margin:0; }
+.cz-auth .czv-Login-forgotPassword { font-size:.8125rem; margin-inline-start:auto; }
+.cz-auth .czv-Login-passwordToggle { top:50%; transform:translateY(-50%); height:36px; }
+.cz-auth .cz-auth-help { margin-bottom:0 !important; text-wrap:pretty; }
+.czv-ResetPassword-card form button[type=submit] { width:100%; }
+.czv-ResetPassword-card .czv-ResetPassword-subtitle { margin:0 0 20px; line-height:1.6; }
+
+/* People directories */
+.cz-page:is(.user-admin-page,.groups-page) .table-container {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:0;
+  min-width:0;
+  background:var(--bg-card);
+  border:1px solid var(--border-color);
+  border-radius:12px;
+}
+.cz-page:is(.user-admin-page,.groups-page) :is(.filters-section,.table-inner-box,.pagination-wrapper) {
+  border:0;
+  background:transparent;
+  margin:0;
+  padding:0;
+  min-width:0;
+  box-shadow:none;
+}
+.cz-page:is(.user-admin-page,.groups-page) .filters { width:100%; align-items:end; padding:16px; margin:0; gap:12px; border:0; }
+.cz-page:is(.user-admin-page,.groups-page) .filters .filter-group { flex:1 1 10rem; max-width:20rem; min-width:0; }
+.cz-page:is(.user-admin-page,.groups-page) .filters .filter-group :is(input,select) { width:100%; }
+.cz-page:is(.user-admin-page,.groups-page) .cz-table-scroll { border-width:1px 0; border-radius:0; }
+.cz-page:is(.user-admin-page,.groups-page) .pagination-wrapper { padding:0 16px; }
+.cz-page:is(.user-admin-page,.groups-page) .cz-table td:first-child a { font-weight:650; color:var(--text-primary); text-decoration:none; }
+.cz-page:is(.user-admin-page,.groups-page) .cz-table td:first-child a:is(:hover,:focus-visible) { color:var(--accent-primary); text-decoration:underline; }
+.directory-email { display:block; color:var(--text-secondary); font-size:.75rem; font-weight:400; margin-top:2px; overflow-wrap:anywhere; white-space:normal; }
+.cz-page[data-view=Users] .cz-table td:first-child { max-width:23rem; }
+@media (min-width:761px) {
+  .cz-page:is(.user-admin-page,.groups-page) .cz-table :is(th,td):last-child { text-align:right; padding-right:16px; }
+  .cz-page:is(.user-admin-page,.groups-page) .action-buttons { justify-content:flex-end; }
+}
+@media (max-width:760px) {
+  .cz-page:is(.user-admin-page,.groups-page) .table-container { background:transparent; border:0; gap:12px; }
+  .cz-page:is(.user-admin-page,.groups-page) .filters { background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px; padding:14px; }
+  .cz-page:is(.user-admin-page,.groups-page) .filters .filter-group { flex-basis:100%; max-width:none; }
+  .cz-page[data-view=Users] .cz-filter-actions > div { width:100%; }
+  .cz-page[data-view=Users] .cz-filter-actions .btn-primary { flex-basis:100%; }
+}
+
+/* Account and membership forms */
+.cz-page:is([data-view=CreateUser],[data-view=CreateGroup],[data-view=CreateInstitution]) { margin-inline:auto; width:100%; max-width:880px; }
+.cz-page[data-view=CreateInstitution] { max-width:680px; }
+.cz-page.create-page:not(.institution-detail-page) .create-form {
+  border-radius:12px;
+  background:var(--bg-card);
+  border:1px solid var(--border-color);
+  min-width:0;
+}
+.cz-page.create-page:not(.institution-detail-page) .create-form .form-section {
+  margin:0;
+  padding:20px 22px;
+  border:0;
+  border-radius:12px;
+  box-shadow:none;
+}
+.cz-page.create-page:not(.institution-detail-page) .form-section + .form-section {
+  border-top:1px solid var(--border-color);
+  border-radius:0;
+}
+.cz-page.create-page .form-section h2 { margin:0; font-size:.96rem; }
+.cz-page[data-view=CreateInstitution] .create-form .form-section { grid-template-columns:minmax(0,1fr); gap:14px; }
+.cz-page[data-view=CreateGroup] .form-section:not(.roster) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.cz-page[data-view=CreateGroup] .form-section:not(.roster) .cz-field:first-child { grid-column:1/-1; }
+.cz-page.create-page .form-actions { margin:0; gap:10px; padding:14px 22px; align-items:center; }
+.group-steps { display:flex; margin:0; padding:0 22px; list-style:none; gap:24px; border-bottom:1px solid var(--border-color); }
+.group-steps li { padding:16px 0 13px; font-weight:600; font-size:.875rem; color:var(--text-secondary); }
+.group-steps li[aria-current] { color:var(--accent-primary); box-shadow:inset 0 -2px var(--accent-primary); }
+.roster-save strong { margin-right:auto; font-size:.875rem; }
+.cz-page[data-view=CreateGroup] .roster-tools { margin:16px 0 10px; }
+.roster .roster-person small { color:var(--text-secondary); font-size:.8125rem; margin-top:3px; }
+.roster .roster-person:focus-within { outline:2px solid var(--accent-primary); outline-offset:-2px; }
+.cz-page[data-view=Users] .user-form-card { max-width:880px; width:100%; margin-inline:auto; }
+.cz-page[data-view=Users] .user-form-card .form-row { margin:0 0 16px; }
+.account-help,.cz-page[data-view=CreateInstitution] .info-box { font-size:.8125rem; color:var(--text-secondary); padding:12px 16px; background:var(--bg-input); border-radius:8px; }
+@media (max-width:620px) {
+  .cz-page[data-view=CreateGroup] .form-section:not(.roster) { grid-template-columns:minmax(0,1fr); }
+  .cz-page.create-page:not(.institution-detail-page) .create-form .form-section { padding:16px; }
+  .roster-save strong { flex-basis:100%; }
+}
+
+/* Account records and password recovery */
+.cz-page:is([data-view=UserDetail],[data-view=InstitutionDetail]) .cz-context-bar {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin:0;
+  padding:16px 20px;
+  border:1px solid var(--border-color);
+  border-radius:12px;
+  background:linear-gradient(100deg,var(--accent-subtle),var(--bg-card) 70%);
+}
+.cz-page[data-view=InstitutionDetail] .institution-detail-edit-btn { margin-left:auto; }
+.cz-page[data-view=InstitutionDetail] .institution-detail-status-row { margin:0; padding:0; border:0; }
+.cz-page[data-view=InstitutionDetail] .institution-detail-readonly {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));
+  align-items:start;
+  gap:16px;
+}
+.cz-page[data-view=InstitutionDetail] .institution-detail-readonly .form-section { margin:0; padding:20px; }
+.cz-page[data-view=InstitutionDetail] .institution-detail-empty-hint {
+  padding:12px 0 0;
+  min-height:0;
+  margin:0;
+  text-align:left;
+  font-size:.8125rem;
+}
+.cz-page[data-view=InstitutionDetail] .institution-detail-admin-card { padding:14px; overflow-wrap:anywhere; }
+.cz-page[data-view=InstitutionDetail] .admin-email { color:var(--text-secondary); font-size:.875rem; }
+.cz-page[data-view=InstitutionDetail] .institution-detail-dl { margin:12px 0; }
+.cz-page[data-view=InstitutionDetail] .create-form:not(.institution-detail-readonly) .form-section { display:grid; gap:14px; }
+.cz-page[data-view=UserDetail] .user-avatar-large { border-radius:50%; color:var(--text-on-accent); background:var(--accent-primary); }
+.cz-page[data-view=UserDetail] .details-grid { gap:14px; }
+.cz-page[data-view=UserDetail] .detail-card { padding:18px 20px; }
+.cz-page[data-view=UserDetail] .detail-card h2 {
+  margin:0 0 14px;
+  font-size:.96rem;
+  display:flex;
+  gap:8px;
+  align-items:center;
+}
+.cz-page[data-view=UserDetail] .detail-card h2 svg { color:var(--accent-primary); width:17px; height:17px; }
+.cz-page[data-view=UserDetail] .detail-grid { gap:12px 18px; }
+.cz-page[data-view=UserDetail] .detail-item { padding:0; border:0; gap:3px; overflow-wrap:anywhere; }
+.cz-page[data-view=UserDetail] .detail-label { font-size:.75rem; color:var(--text-tertiary); }
+.cz-page[data-view=UserDetail] .detail-value { font-size:.875rem; }
+.cz-dialog.czv-BulkResetModal-dialog { width:min(100%,30rem); overflow-y:auto; }
+.czv-BulkResetModal-dialog .czv-BulkResetModal-form { gap:8px; padding:16px 20px 0; }
+.czv-BulkResetModal-form > :is(p,small) { margin:0; color:var(--text-secondary); line-height:1.5; font-size:.8125rem; }
+.czv-BulkResetModal-form > label { margin-top:6px; }
+.czv-BulkResetModal-form .czv-BulkResetModal-summary { margin:0; background:var(--accent-subtle); color:var(--text-primary); padding:10px 12px; }
+.czv-BulkResetModal-form .czv-BulkResetModal-actions {
+  position:sticky;
+  bottom:0;
+  padding:14px 0;
+  border-top:1px solid var(--border-color);
+  background:var(--bg-card);
+  flex-wrap:wrap;
+}
+.czv-BulkResetModal-form input { scroll-margin-block:84px; }
+@media (max-width:600px) {
+  .cz-page[data-view=UserDetail] .detail-grid { grid-template-columns:minmax(0,1fr); }
+  .cz-page[data-view=UserDetail] .header-actions { width:100%; }
+  .cz-page[data-view=UserDetail] .header-actions button { flex:1 1 auto; }
+}

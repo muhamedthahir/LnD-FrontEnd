@@ -157,6 +157,3 @@
   .zen-header .zen-button svg { display: none; }
   .zen-header .zen-brand { font-size: 18px; }
 }
-
-.zen-login.cz-auth .cz-auth-content { position:relative; padding:clamp(1.25rem,4vw,2rem); border-radius:16px; background:var(--bg-card); }
-.zen-login .cz-auth-title { margin: 0 0 20px; font-size: 22px; }

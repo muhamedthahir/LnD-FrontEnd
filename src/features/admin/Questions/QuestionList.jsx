@@ -1,6 +1,7 @@
+import './questionWorkspace.css';
 import { ActionButton, FieldGroup, PageContent, Toolbar } from "../../../design/Primitives";
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useApi } from '../../../contexts/ApiContext';
 import { useAutoLoadMasterData } from "../../../hooks/useMasterData.js";
@@ -145,48 +146,46 @@ function QuestionList() {
         return '';
     }
   };
-  const handleRowClick = question => {
-    navigate(`/admin/questions/list/${question.id}`);
-  };
   const clearFilters = () => {
     setSelectedType(null);
     setSelectedLevel(null);
     setSelectedStatus(null);
     setSearch('');
+    setCurrentPage(1);
   };
   const hasFilters = selectedType || selectedLevel || selectedStatus || search;
   return <PageContent className="questions-page" view="QuestionList">
 
 
       <div className="table-card">
-        <div className="table-filters"><div className="cz-filter-actions"><ActionButton className="btn-primary" onClick={() => navigate('/admin/questions/list/create')}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          Create Question
-        </ActionButton></div>
-          <FieldGroup className="filter-group">
-            <label>Search</label>
-            <input type="text" placeholder="Search questions..." value={search} onChange={e => setSearch(e.target.value)} className="search-input" />
+        <Toolbar className="table-filters question-filter-bar" aria-label="Search questions and actions"><FieldGroup className="filter-group">
+            <label>Search questions</label>
+            <input type="text" placeholder="Search questions..." value={search} onChange={e => { setSearch(e.target.value); setCurrentPage(1); }} className="search-input" />
           </FieldGroup>
           <FieldGroup className="filter-group filter-dropdown">
-            <Dropdown label="Type" options={questionTypes} value={selectedType} onChange={setSelectedType} placeholder="All Types" />
+            <Dropdown label="Type" options={questionTypes} value={selectedType} onChange={value => { setSelectedType(value); setCurrentPage(1); }} placeholder="All Types" />
           </FieldGroup>
           <FieldGroup className="filter-group filter-dropdown">
-            <Dropdown label="Level" options={levels} value={selectedLevel} onChange={setSelectedLevel} placeholder="All Levels" />
+            <Dropdown label="Difficulty" options={levels} value={selectedLevel} onChange={value => { setSelectedLevel(value); setCurrentPage(1); }} placeholder="All Levels" />
           </FieldGroup>
           <FieldGroup className="filter-group filter-dropdown">
-            <Dropdown label="Status" options={statuses} value={selectedStatus} onChange={setSelectedStatus} placeholder="All Statuses" />
+            <Dropdown label="Status" options={statuses} value={selectedStatus} onChange={value => { setSelectedStatus(value); setCurrentPage(1); }} placeholder="All Statuses" />
           </FieldGroup>
-          {hasFilters && <ActionButton className="btn-clear-filters" onClick={clearFilters} title="Clear filters">
+          {hasFilters && <ActionButton variant="secondary" className="btn-clear-filters" onClick={clearFilters} title="Clear filters">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
               </svg>
               Clear
             </ActionButton>}
-        </div>
+          <div className="cz-filter-actions"><ActionButton variant="primary" className="btn-primary" onClick={() => navigate('/admin/questions/list/create')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          Create Question
+        </ActionButton></div>
+        </Toolbar>
 
         <div className="table-container" aria-busy={loading}>
           {loading && questions.length === 0 ? <div className="loading-state">Loading questions...</div> : questions.length === 0 ? <div className="empty-state">
@@ -196,14 +195,15 @@ function QuestionList() {
                 <line x1="12" y1="17" x2="12.01" y2="17" />
               </svg>
               <h3>No Questions Found</h3>
-              <p>Create your first question to get started</p>
-            </div> : <Table>
+              <p>{hasFilters ? "Try clearing filters or changing your search." : "Create your first question to get started."}</p>
+              {hasFilters && <ActionButton onClick={clearFilters}>Clear filters</ActionButton>}
+            </div> : <Table mobileCards aria-label="Question List" stickyActions>
               <thead>
                 <tr>
-                  <th>Code</th>
-                  <th>Name</th>
+                  <th>Question</th>
                   <th>Type</th>
-                  <th>Level</th>
+                  <th>Difficulty</th>
+                  <th>Points</th>
                   <th>Status</th>
                   <th>Question Bank</th>
                   <th>Created</th>
@@ -212,10 +212,7 @@ function QuestionList() {
               </thead>
               <tbody>
                 {questions.map(question => <tr key={question.id}>
-                    <td className="code-cell">{question.code}</td>
-                    <td className="name-cell clickable" onClick={() => handleRowClick(question)}>
-                      {question.name}
-                    </td>
+                    <td className="name-cell"><Link className="question-name-link" to={`/admin/questions/list/${question.id}`}>{question.name}</Link><small className="question-row-code">{question.code}</small></td>
                     <td>
                       <span className={`type-badge ${getTypeBadgeClass(question.question_type_name)}`}>
                         {question.question_type_name}
@@ -226,6 +223,7 @@ function QuestionList() {
                           {question.level_name}
                         </span>}
                     </td>
+                    <td>{question.points ?? "—"}</td>
                     <td>
                       <span className={`status-badge ${getStatusBadgeClass(question.status_name)}`}>
                         {question.status_name}
@@ -234,19 +232,19 @@ function QuestionList() {
                     <td>{question.question_bank_name || '-'}</td>
                     <td>{new Date(question.created_at).toLocaleDateString()}</td>
                     <td className="actions-cell">
-                      <ActionButton className="action-btn edit" onClick={e => {
+                      <ActionButton variant="secondary" className="action-btn edit" onClick={e => {
                   e.stopPropagation();
                   navigate(`/admin/questions/list/${question.id}/edit`);
-                }} title="Edit">
+                }} aria-label={`Edit ${question.name}`} title="Edit">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                           <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                           <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                         </svg>
                       </ActionButton>
-                      <ActionButton className="btn-delete" type="button" onClick={e => {
+                      <ActionButton variant="danger" className="btn-delete" type="button" onClick={e => {
                   e.stopPropagation();
                   setQuestionToDelete(question);
-                }} title="Delete">
+                }} aria-label={`Delete ${question.name}`} title="Delete">
                         Delete
                       </ActionButton>
                     </td>
@@ -256,7 +254,7 @@ function QuestionList() {
         </div>
 
         {(questions.length > 0 || !loading) && totalCount > 0 && <div className="pagination-wrapper">
-            <Pagination currentPage={currentPage} pageSize={pageSize} totalCount={totalCount} itemName="questions" onPageChange={setCurrentPage} onPageSizeChange={setPageSize} />
+            <Pagination currentPage={currentPage} pageSize={pageSize} totalCount={totalCount} itemName="questions" onPageChange={setCurrentPage} onPageSizeChange={size => { setPageSize(size); setCurrentPage(1); }} />
           </div>}
       </div>
       <ConfirmModal isOpen={!!questionToDelete} onClose={() => setQuestionToDelete(null)} onConfirm={handleDeleteConfirm} title="Delete Question" message={questionToDelete ? `Are you sure you want to delete "${questionToDelete.name}"? This action cannot be undone.` : 'Are you sure you want to delete this question?'} confirmText="Delete" cancelText="Cancel" />

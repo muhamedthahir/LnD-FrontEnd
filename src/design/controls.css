@@ -1,0 +1,257 @@
+/* Form density and native keyboard-accessible pickers */
+.cz-page .cz-field > label,.cz-dialog .cz-field > label {
+  font-size: .8125rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+.cz-toolbar > .cz-field { margin-bottom: 0; }
+.cz-page .cz-page-back svg { width: 16px; height: 16px; }
+@media (pointer: fine) {
+  :is(.cz-page,.cz-dialog,.cz-pagination) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file],[type=color],[type=hidden],[type=submit]),select:not([multiple]),textarea),
+  .cz-page .cz-combobox-trigger,.cz-dialog .cz-combobox-trigger {
+    min-height: 36px;
+    padding: 7px 11px;
+    font-size: .875rem;
+    line-height: 20px;
+    border-radius: 7px;
+    border-color: color-mix(in srgb,var(--border-strong) 70%,var(--text-tertiary));
+    background-color: var(--bg-card);
+  }
+  .cz-page .cz-page-back .cz-button,.cz-toolbar .cz-button,.cz-dialog .modal-footer .cz-button {
+    min-height: 36px;
+    padding: 7px 13px;
+    font-size: .8125rem;
+    line-height: 20px;
+  }
+  .cz-page .cz-toolbar { gap: .625rem; }
+  .cz-page .cz-field { gap: 5px; }
+  .cz-page .cz-table .cz-button { min-height: 32px; min-width: 32px; padding: 6px 8px; }
+  .cz-page .cz-table .cz-button svg { width: 16px; height: 16px; }
+  .cz-page .cz-combobox-option { min-height: 34px; font-size: .875rem; }
+}
+:is(.cz-page,.cz-dialog) :is(input,textarea,select):focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+select:not([multiple],[size]):enabled { cursor: pointer; }
+@supports (appearance: base-select) {
+  @media (pointer: fine) {
+    select:not([multiple],[size]),select:not([multiple],[size])::picker(select) { appearance: base-select; }
+    select:not([multiple],[size]) { align-items: center; gap: 10px; white-space: nowrap; text-overflow: ellipsis; }
+    select:not([multiple],[size])::picker-icon {
+      content: '';
+      flex: none;
+      width: 7px;
+      height: 7px;
+      margin: -3px 3px 0 auto;
+      border: solid var(--text-secondary);
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(45deg);
+    }
+    select:not([multiple],[size]):open::picker-icon { transform: rotate(225deg); margin-top: 3px; }
+    select:not([multiple],[size])::picker(select) {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      margin-block: 5px;
+      padding: 5px;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      box-shadow: 0 10px 28px #101e4024,0 2px 6px #101e400a;
+      max-height: min(310px,46dvh);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      font: inherit;
+      transition: none;
+    }
+    select:not([multiple],[size]) option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 34px;
+      padding: 7px 10px;
+      font-size: .875rem;
+      line-height: 1.4;
+      border-radius: 6px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    select:not([multiple],[size]) option::checkmark { order: 1; color: var(--accent-primary); }
+    select:not([multiple],[size]) option:checked { background: var(--accent-subtle); color: var(--accent-primary); font-weight: 600; }
+    select:not([multiple],[size]) option:hover { background: var(--bg-secondary); }
+    select:not([multiple],[size]) option:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+  }
+}
+.cz-table-scroll .cz-table { table-layout: auto; font-size: .8125rem; line-height: 1.45; }
+.cz-table-scroll .cz-table th { padding: .65rem .8rem; white-space: nowrap; }
+.cz-table-scroll .cz-table td { padding: .75rem .8rem; word-break: normal; overflow-wrap: normal; }
+.cz-table-scroll .cz-table :is(time,.status-badge,.cz-badge,.cz-button,.actions-cell) { white-space: nowrap; }
+.cz-table-scroll .cz-table .cz-button { vertical-align: middle; }
+@media (min-width: 761px) {
+  .cz-table-scroll .cz-table td:is([data-column=Status],[data-column=Created],[data-column=Role],[data-column=Code],[data-column=Actions],[data-column=Email]) { white-space: nowrap; }
+  .cz-table-scroll .cz-table td:is([data-column=Description],[data-column=Question],[data-column=Title],[data-column=Assessment]),
+  .cz-table-scroll .cz-table :is(.description,.question-title,.assessment-title,.course-description) {
+    white-space: normal;
+    min-width: 14rem;
+    max-width: 32rem;
+    overflow-wrap: break-word;
+    text-wrap: pretty;
+  }
+}
+@media (max-width: 760px) {
+  .cz-table-scroll .cz-table:not(.cz-directory) td { max-width: 18rem; overflow-wrap: break-word; }
+}
+
+/* Profile */
+.cz-page[data-view=PersonalDetails] { max-width: 1080px; width: 100%; margin-inline: auto; }
+.czv-PersonalDetails-personalDetailsForm {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  container: profile / inline-size;
+}
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 24px;
+  background: linear-gradient(105deg,var(--accent-subtle),var(--bg-card) 75%);
+  border-radius: 14px 14px 0 0;
+}
+.profile-initial {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+.profile-account { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.profile-account strong { font-size: 1rem; }
+.profile-account span { font-size: .8125rem; color: var(--text-secondary); }
+.profile-department { margin: 0 0 0 auto; max-width: 42%; overflow-wrap: anywhere; }
+.profile-department dt { color: var(--text-secondary); font-size: .8125rem; }
+.profile-department dd { margin: 2px 0 0; font-size: .875rem; font-weight: 600; }
+.cz-page[data-view=PersonalDetails] .czv-PersonalDetails-formSection {
+  display: grid;
+  grid-template-columns: minmax(145px,22%) minmax(0,1fr);
+  gap: 16px;
+  padding: 20px 24px;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border-color);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.cz-page[data-view=PersonalDetails] .czv-PersonalDetails-formSection h2 {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: 8px;
+  font-size: .9375rem;
+  line-height: 1.4;
+  margin: 0;
+  padding: 0;
+  letter-spacing: -.015em;
+}
+.czv-PersonalDetails-formSection h2 svg { width: 17px; height: 17px; flex: none; color: var(--accent-primary); }
+.cz-page[data-view=PersonalDetails] .czv-PersonalDetails-formGrid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 14px 18px;
+  min-width: 0;
+}
+.cz-page[data-view=PersonalDetails] .cz-field { margin: 0; grid-column: auto; }
+
+.cz-page[data-view=PersonalDetails] .czv-PersonalDetails-formGrid:has(#portfolio_url) .cz-field:last-child { grid-column: 1/-1; }
+.cz-page[data-view=PersonalDetails] .czv-PersonalDetails-formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border-color);
+  margin: 0;
+}
+@container profile (max-width: 810px) {
+  .cz-page[data-view=PersonalDetails] .czv-PersonalDetails-formSection { grid-template-columns: minmax(0,1fr); gap: 13px; padding: 18px; }
+}
+@container profile (max-width: 520px) {
+  .profile-identity { flex-wrap: wrap; padding: 16px; gap: 10px; }
+  .profile-account { flex: 1; }
+  .profile-department { max-width: none; width: 100%; margin: 0; }
+  .cz-page[data-view=PersonalDetails] .czv-PersonalDetails-formGrid { grid-template-columns: minmax(0,1fr); }
+}
+
+/* Align rows of filters and keep the participant summary together. */
+@media (pointer: fine) {
+  .cz-page .table-filters :is(.cz-button,select,.cz-combobox-trigger),
+  .cz-page .filter-bar .cz-button,.cz-page .invitation-actions .cz-button {
+    min-height: 36px;
+    height: 36px;
+    padding-block: 6px;
+    font-size: .8125rem;
+  }
+  .cz-page .cz-field input[type=date] { height: 36px; }
+}
+.cz-page[data-view=AssessmentUserMapping] .stats-bar {
+  grid-template-columns: repeat(auto-fit,minmax(min(130px,100%),1fr));
+  gap: 8px;
+}
+.cz-page[data-view=AssessmentUserMapping] .stat { padding: 12px 14px; gap: 3px; }
+.cz-page[data-view=AssessmentUserMapping] .stat-label { text-transform: none; letter-spacing: 0; font-size: .8125rem; }
+.cz-page[data-view=AssessmentUserMapping] .stat-value { font-size: 1.25rem; }
+.cz-page[data-view=AssessmentUserMapping] .invitation-actions {
+  order: initial;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  font-size: .8125rem;
+  color: var(--text-secondary);
+}
+.invitation-actions p { flex: 1 1 18rem; margin: 0; }
+.cz-page[data-view=AssessmentUserMapping] .user-cell { min-width: 11rem; gap: 8px; }
+.cz-page[data-view=AssessmentUserMapping] .user-email { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 13rem; }
+.cz-page[data-view=AssessmentUserMapping] .attempt-cell { flex-direction: column; align-items: start; max-width: 11rem; white-space: normal; }
+.cz-page[data-view=AssessmentUserMapping] .attempt-select { min-width: 10rem; width: 10rem; font-size: .8125rem; }
+.cz-page[data-view=AssessmentUserMapping] .attempt-times span { display: block; font-size: .75rem; line-height: 1.6; }
+.cz-page[data-view=AssessmentUserMapping] .cz-table :is(td,th) { padding: 10px 9px; }
+.cz-page[data-view=AssessmentUserMapping] .action-buttons { display: flex; flex-wrap: nowrap; gap: 4px; }
+.cz-page[data-view=AssessmentUserMapping] .cz-table td:last-child { background: var(--bg-card); }
+
+@media (max-width: 760px) {
+  .cz-page .cz-table-scroll table.cz-directory { width: 100%; min-width: 0; }
+  .cz-table.cz-directory tbody tr td:is([data-column=User],[data-column="Administration Name"]) {
+    order: -1;
+    font-size: .9375rem;
+    font-weight: 650;
+    padding-bottom: .5rem;
+  }
+  .cz-directory td:is([data-column=User],[data-column="Administration Name"])::before { display: none; }
+  .cz-page[data-view=AssessmentUserMapping] .cz-directory .user-email { white-space: normal; max-width: none; }
+  .cz-page[data-view=AssessmentUserMapping] .cz-directory .attempt-cell { display: inline-flex; vertical-align: middle; }
+  .cz-page[data-view=AssessmentUserMapping] .cz-directory .attempt-times span { display: inline-block; }
+  .cz-page .cz-directory .actions-cell { white-space: normal; }
+}
+.cz-page[data-view=AssessmentUserMapping] .attempt-select { padding-inline: 8px; gap: 5px; }
+.cz-page[data-view=AssessmentUserMapping] .action-buttons { justify-content: flex-start; }
+.cz-page .la-tabs > button[aria-pressed=true] { background: var(--accent-primary); color: var(--text-on-accent); }
+.cz-page .la-tabs > button[aria-pressed=true] .tab-count { background: #ffffff30; color: inherit; }
+.cz-page :is(.form-grid,.form-section,.cz-field-row) > .cz-field { margin-bottom: 0; }
+.cz-page:is([data-view=CreateUser],[data-view=CreateInstitution]) .form-section { gap: 16px 20px; }
+.cz-page .cz-field-row { gap: 14px 18px; }
+.cz-page .form-section > :is(h2,h3) { font-size: 1rem; line-height: 1.4; }
+.cz-dialog :is(input,select,textarea),.cz-page :is(input,select,textarea) { scroll-margin-block: 5rem; }
+@media (max-width: 760px) {
+  .cz-page[data-view=AssessmentUserMapping] .stats-bar { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .cz-page[data-view=AssessmentUserMapping] .stat { flex-direction: row-reverse; justify-content: space-between; align-items: center; padding: 9px 12px; }
+  .cz-page[data-view=AssessmentUserMapping] .stat:first-child { grid-column: 1/-1; }
+  .cz-page[data-view=AssessmentUserMapping] .filter-bar > select { flex: 1 1 100%; }
+  .cz-page .mailer-filters > :has(#mailer-search) { flex-basis: 100%; max-width: none; }
+  .cz-page .table-inner-box:has(.cz-directory) { padding: 0; background: transparent; border: 0; }
+}

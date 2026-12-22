@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit'
-import { API_ENDPOINTS } from '../constants/constants'
+import { API_ENDPOINTS } from '../constants/constants.js'
 
 // Async thunk to fetch all master data
 export const fetchMasterData = createAsyncThunk(

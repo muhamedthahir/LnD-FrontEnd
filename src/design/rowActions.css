@@ -1,0 +1,45 @@
+.cz-page .row-commands .row-more {
+  min-height: 36px;
+  min-width: 36px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  cursor: pointer;
+}
+.row-more:hover, .row-more:focus-visible { background: var(--accent-subtle); color: var(--accent-primary); }
+.row-options[popover] {
+  white-space: normal;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(196px, 90vw);
+  max-height: 70dvh;
+  padding: 5px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-card);
+  box-shadow: 0 8px 28px #0b23432b;
+}
+.row-options[popover] .cz-button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  padding: 8px 10px;
+  min-height: 36px;
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+}
+.row-options[popover] .cz-button--secondary { color: var(--text-primary); }
+.row-options[popover] .cz-button--danger { color: var(--danger, #c93242); }
+.row-options[popover] .cz-button:hover { background: var(--bg-secondary); }
+.row-options svg { width: 16px; height: 16px; }
+.row-commands { display: flex; gap: 8px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+.row-commands > .cz-button { min-height: 36px; padding: 6px 10px; }

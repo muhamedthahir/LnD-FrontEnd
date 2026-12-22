@@ -1,0 +1,140 @@
+.cz-page[data-view=Assessments] .assessments-tabs {
+  padding: .625rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+}
+
+.cz-page[data-view=Assessments] .assessments-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+}
+
+.cz-page[data-view=Assessments] .assessment-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 15rem);
+  align-items: stretch;
+  border-inline-start: 3px solid var(--border-strong);
+}
+
+.cz-page[data-view=Assessments] .assessment-card:has(.in-progress) { border-inline-start-color: var(--warning); }
+.cz-page[data-view=Assessments] .assessment-card:has(.not-started) { border-inline-start-color: var(--accent-primary); }
+.cz-page[data-view=Assessments] .assessment-card:has(.completed) { border-inline-start-color: var(--success); }
+
+.cz-page[data-view=Assessments] .card-header {
+  justify-content: flex-start;
+  padding: 0;
+}
+
+.cz-page[data-view=Assessments] .card-header h2 {
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.cz-page[data-view=Assessments] .card-body { padding: 1rem 1.25rem; }
+
+.cz-page[data-view=Assessments] .card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: .625rem 1.25rem;
+  border: 0;
+  margin-top: .375rem;
+  padding: 0;
+}
+
+.cz-page[data-view=Assessments] .card-actions {
+  flex-direction: column;
+  justify-content: center;
+  border: 0;
+  border-inline-start: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: .8125rem;
+}
+
+.cz-page[data-view=Assessments] .card-actions .cz-button { flex: 0 0 auto; }
+
+.cz-page:is([data-view=AssessmentStart], [data-view=AssessmentResults]) .as-subtitle {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.cz-page[data-view=AssessmentStart] .as-confirm {
+  border-top: 3px solid var(--accent-primary);
+}
+
+.cz-page[data-view=AssessmentStart] .as-attempt-detail {
+  color: var(--text-secondary);
+  font-size: .875rem;
+  margin: -.5rem 0 0;
+}
+
+.cz-page[data-view=AssessmentStart] .as-instructions {
+  max-width: 68ch;
+  overflow-x: auto;
+}
+
+.cz-page[data-view=AssessmentStart] .as-instructions :is(img, video, iframe) {
+  max-width: 100%;
+}
+
+.cz-page[data-view=AssessmentStart] .as-instructions :is(img, video) { height: auto; }
+.cz-page[data-view=AssessmentStart] .as-instructions table { max-width: 100%; }
+
+.cz-page[data-view=AssessmentResults] .result-score-comparison {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin: .25rem 0 0;
+}
+
+.cz-page[data-view=AssessmentResults] .result-score-comparison > div {
+  flex: 1 1 8rem;
+  padding: .625rem .875rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+.cz-page[data-view=AssessmentResults] .result-score-comparison dt {
+  color: var(--text-secondary);
+  font-size: .8125rem;
+}
+
+.cz-page[data-view=AssessmentResults] .result-score-comparison dd {
+  margin: .125rem 0 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.cz-page[data-view=AssessmentTake] .attempt-toolbar {
+  border-top: 3px solid var(--accent-primary);
+  box-shadow: 0 2px 4px color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+
+.cz-page[data-view=AssessmentTake] .attempt-toolbar .czv-AssessmentTake-headerLeft { flex: 1 1 15rem; }
+.cz-page[data-view=AssessmentTake] .attempt-toolbar .cz-session-title { overflow-wrap: anywhere; }
+.cz-page[data-view=AssessmentTake] .attempt-toolbar .czv-AssessmentTake-headerCenter { flex-wrap: wrap; }
+.cz-page[data-view=AssessmentTake] .attempt-toolbar .czv-AssessmentTake-timer { font-variant-numeric: tabular-nums; }
+.cz-page[data-view=AssessmentTake] .attempt-question-actions {
+  border-top: 1px solid var(--border-color);
+  padding-top: .75rem;
+  margin-top: .75rem;
+}
+
+@media (max-width: 680px) {
+  .cz-page[data-view=Assessments] .assessment-card { grid-template-columns: minmax(0,1fr); }
+  .cz-page[data-view=Assessments] .card-actions {
+    border-inline-start: 0;
+    border-top: 1px solid var(--border-color);
+  }
+  .cz-page[data-view=AssessmentTake] .attempt-toolbar .czv-AssessmentTake-headerRight { width: 100%; margin: 0; }
+  .cz-page[data-view=AssessmentTake] .attempt-toolbar .czv-AssessmentTake-progressText { flex-basis: 100%; }
+  .cz-page[data-view=AssessmentTake] .attempt-toolbar .cz-button {
+    flex: 1 1 auto;
+    min-height: 2.75rem;
+  }
+}

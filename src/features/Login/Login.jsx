@@ -1,5 +1,5 @@
 import { DialogLayer } from "../../design/Dialog";
-import { FieldGroup, ActionButton, PageContent } from "../../design/Primitives";
+import { FieldGroup, ActionButton } from "../../design/Primitives";
 import { createViewStyles } from "../../design/viewStyles";
 const styles = createViewStyles("Login");
 import { useState, useEffect, useCallback } from 'react';
@@ -9,8 +9,7 @@ import PasswordSetup from '../../components/PasswordSetup/PasswordSetup';
 import InputModal from '../../components/InputModal/InputModal';
 import { useApi, AUTH_REMEMBER_ME_KEY } from '../../contexts/ApiContext';
 import { hasPersistedSession, AUTH_SYNC_CHANNEL, broadcastAuthSync } from "../../auth/sessionClient.js";
-import { useMasterData } from "../../hooks/useMasterData.js";
-import { API_ENDPOINTS, SUCCESS_MESSAGES, ERROR_MESSAGES } from "../../constants/constants.js";
+import { API_ENDPOINTS, SUCCESS_MESSAGES } from "../../constants/constants.js";
 function Login({ onClose }) {
   const {
     apiBaseUrl,
@@ -18,9 +17,6 @@ function Login({ onClose }) {
     accessToken,
     refreshToken
   } = useApi();
-  const {
-    loadAllData
-  } = useMasterData();
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
     email: '',
@@ -30,8 +26,8 @@ function Login({ onClose }) {
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [requiresPasswordSetup, setRequiresPasswordSetup] = useState(false);
   const [passwordSetupData, setPasswordSetupData] = useState(null);
+  const requiresPasswordSetup = Boolean(passwordSetupData);
   const [showForgotPasswordModal, setShowForgotPasswordModal] = useState(false);
   const redirectIfSession = useCallback(() => {
     if (requiresPasswordSetup) return;
@@ -75,15 +71,17 @@ function Login({ onClose }) {
       ...prev,
       [name]: value
     }));
-    if (errors[name]) {
+    if (errors[name] || errors.submit) {
       setErrors(prev => ({
         ...prev,
+        submit: '',
         [name]: ''
       }));
     }
   };
   const handleSubmit = async e => {
     e.preventDefault();
+    if (isLoading || showForgotPasswordModal) return;
     const newErrors = {};
     if (!formData.email) {
       newErrors.email = 'Email is required';
@@ -99,10 +97,12 @@ function Login({ onClose }) {
       setErrors(newErrors);
       return;
     }
+    setErrors({});
     setIsLoading(true);
     try {
       const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.AUTH.LOGIN}`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json'
         },
@@ -124,7 +124,8 @@ function Login({ onClose }) {
           userId: data.userId,
           otp: formData.password
         });
-        setRequiresPasswordSetup(true);
+        setFormData(prev => ({ ...prev, password: '' }));
+        setShowPassword(false);
         return;
       }
       if (!data.user) {
@@ -133,16 +134,12 @@ function Login({ onClose }) {
       if (!data.accessToken) {
         throw new Error('Login response missing access token');
       }
-      if (!data.refreshToken) {
-        throw new Error('Login response missing refresh token');
-      }
       localStorage.setItem('accessToken', data.accessToken);
-      localStorage.setItem('refreshToken', data.refreshToken);
+      localStorage.removeItem('refreshToken');
       localStorage.setItem('user', JSON.stringify(data.user));
       localStorage.setItem(AUTH_REMEMBER_ME_KEY, formData.rememberMe ? '1' : '0');
-      setTokens(data.accessToken, data.refreshToken);
+      setTokens(data.accessToken);
       broadcastAuthSync();
-      loadAllData().catch(console.error);
       toast.success('Login successful!');
       navigate('/dashboard', {
         replace: true
@@ -158,48 +155,37 @@ function Login({ onClose }) {
   };
   const handleForgotPassword = async email => {
     if (!validateEmail(email)) {
-      toast.error('Please enter a valid email address');
-      return;
+      throw new Error('Please enter a valid email address');
     }
-    try {
-      const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.AUTH.FORGOT_PASSWORD}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          email
-        })
-      });
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data?.error || 'Failed to send reset email');
-      }
-      toast.success('If the email exists, a reset link has been sent.');
-    } catch (error) {
-      console.error('Forgot password error:', error);
-      toast.error(error.message || 'Failed to send reset email');
+    const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.AUTH.FORGOT_PASSWORD}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.error || 'Failed to send reset email');
     }
+    toast.success('If the email exists, a reset link has been sent.');
+  };
+  const returnToSignIn = () => {
+    setPasswordSetupData(null);
+    setShowPassword(false);
+    setErrors({});
   };
   const handlePasswordSetupComplete = () => {
-    setRequiresPasswordSetup(false);
-    setPasswordSetupData(null);
-    setFormData({
-      email: '',
-      password: '',
-      rememberMe: localStorage.getItem(AUTH_REMEMBER_ME_KEY) === '1'
-    });
+    returnToSignIn();
     toast.success(SUCCESS_MESSAGES.PASSWORD_SET);
   };
-  if (requiresPasswordSetup && passwordSetupData) {
-    return <PasswordSetup userId={passwordSetupData.userId} otp={passwordSetupData.otp} onComplete={handlePasswordSetupComplete} />;
+  if (passwordSetupData) {
+    return <PasswordSetup userId={passwordSetupData.userId} otp={passwordSetupData.otp} onComplete={handlePasswordSetupComplete} onCancel={returnToSignIn} />;
   }
   const locked = isLoading || showForgotPasswordModal;
   return <DialogLayer onClose={onClose} busy={locked} className="zen-login-layer">
     <div className="cz-auth zen-login" role="dialog" aria-modal="true" aria-labelledby="login-title" tabIndex={-1}>
       <section className="cz-auth-content">
         <div className="cz-auth-form">
-
+          <button type="button" className="zen-dismiss" disabled={locked} aria-label="Close sign in" onClick={onClose}>×</button>
           <h2 className="cz-auth-title" id="login-title">Sign in to CampusZen</h2>
           <form onSubmit={handleSubmit} className={styles.loginForm}>
               <FieldGroup className={`${styles.formGroup} ${styles.loginCred} ${errors.email ? styles.hasError : ''}`}>
@@ -210,7 +196,7 @@ function Login({ onClose }) {
                   </svg>
                   Email Address
                 </label>
-                <input type="email" id="email" name="email" value={formData.email} onChange={handleChange} placeholder="student@university.edu" autoComplete="email" />
+                <input disabled={locked} type="email" id="email" autoFocus name="email" value={formData.email} onChange={handleChange} placeholder="student@university.edu" autoComplete="email" />
                 {errors.email && <span className={styles.errorMessage}>{errors.email}</span>}
               </FieldGroup>
 
@@ -223,8 +209,8 @@ function Login({ onClose }) {
                   Password
                 </label>
                 <div className={styles.passwordInputWrapper}>
-                  <input type={showPassword ? 'text' : 'password'} id="password" name="password" value={formData.password} onChange={handleChange} placeholder="Enter password or OTP from email" autoComplete="current-password" />
-                  <ActionButton type="button" className={styles.passwordToggle} onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                  <input disabled={locked} type={showPassword ? 'text' : 'password'} id="password" name="password" value={formData.password} onChange={handleChange} placeholder="Enter password or OTP from email" autoComplete="current-password" />
+                  <ActionButton disabled={locked} variant="secondary" type="button" className={styles.passwordToggle} onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
                     {showPassword ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
                         <line x1="1" y1="1" x2="23" y2="23" />
@@ -237,7 +223,7 @@ function Login({ onClose }) {
                 {errors.password && <span className={styles.errorMessage}>{errors.password}</span>}
               </FieldGroup>
 
-              {errors.submit && <div className={styles.errorMessage} style={{
+              {errors.submit && <div role="alert" className={styles.errorMessage} style={{
             marginTop: '10px',
             textAlign: 'center'
           }}>
@@ -246,25 +232,29 @@ function Login({ onClose }) {
 
               <div className={styles.formOptions}>
                 <label className={styles.rememberMe}>
-                  <input type="checkbox" name="rememberMe" checked={formData.rememberMe} onChange={e => setFormData(prev => ({
+                  <input disabled={locked} type="checkbox" name="rememberMe" checked={formData.rememberMe} onChange={e => setFormData(prev => ({
                 ...prev,
                 rememberMe: e.target.checked
               }))} />
                   <span className={styles.checkmark}></span>
                   Remember me
                 </label>
-                <ActionButton type="button" className={styles.forgotPassword} onClick={() => setShowForgotPasswordModal(true)}>
+                <ActionButton disabled={locked} variant="secondary" type="button" className={styles.forgotPassword} onClick={() => {
+                  setErrors({});
+                  setShowPassword(false);
+                  setShowForgotPasswordModal(true);
+                }}>
                   Forgot password?
                 </ActionButton>
               </div>
 
-              <ActionButton type="submit" className={styles.submitBtn} disabled={isLoading}>
+              <ActionButton variant="primary" type="submit" className={styles.submitBtn} disabled={locked}>
                     Sign In
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <line x1="5" y1="12" x2="19" y2="12" />
                       <polyline points="12 5 19 12 12 19" />
                     </svg>
               </ActionButton>
-            </form><p className="cz-auth-help">Need an account? Contact your institution administrator.</p></div><button type="button" className="zen-dismiss" disabled={locked} aria-label="Close sign in" onClick={onClose}>×</button></section></div><InputModal isOpen={showForgotPasswordModal} onClose={() => setShowForgotPasswordModal(false)} onConfirm={handleForgotPassword} title="Reset your password" label="Email address" placeholder="you@university.edu" initialValue={formData.email} confirmText="Send reset link" type="email" /></DialogLayer>;
+            </form><p className="cz-auth-help">Need an account? Contact your institution administrator.</p></div></section></div><InputModal isOpen={showForgotPasswordModal} onClose={() => setShowForgotPasswordModal(false)} onConfirm={handleForgotPassword} title="Reset your password" label="Email address" placeholder="you@university.edu" initialValue={formData.email} confirmText="Send reset link" type="email" /></DialogLayer>;
 }
 export default Login;

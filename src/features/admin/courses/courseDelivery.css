@@ -1,0 +1,149 @@
+/* Course delivery pages: responsive treatment without affecting other features. */
+.cz-page:is([data-view='CourseAdministrations'], [data-view='CoursesManagement'], [data-view='AdministrationDetail'], [data-view='CreateAdministration'], [data-view='ProgressReport'], [data-view='CourseEdit'], [data-view='PracticeSegmentManager']) .cz-page-heading {
+  align-items: center;
+  gap: .75rem;
+}
+.cz-page:is([data-view='CourseAdministrations'], [data-view='CoursesManagement'], [data-view='AdministrationDetail'], [data-view='CreateAdministration'], [data-view='ProgressReport'], [data-view='CourseEdit'], [data-view='PracticeSegmentManager']) .cz-page-heading h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cz-page[data-view='CourseAdministrations'] .status-icon-container {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+}
+.cz-page[data-view='PracticeSegmentManager'] .delivery-action-bar { justify-content: flex-end; }
+.cz-page:is([data-view='CourseEdit'], [data-view='PracticeSegmentManager'], [data-view='AdministrationDetail']) :is(.course-edit-tabs,.content-type-tabs,.question-tabs,.administration-tabs,.header-actions,.card-header-actions,.form-actions) { flex-wrap: wrap; gap: .5rem; }
+.cz-page[data-view='PracticeSegmentManager'] :is(.question-info,.question-meta,.segment-item-content) { min-width: 0; overflow-wrap: anywhere; }
+.cz-page[data-view='ProgressReport'] [class*='topicProgress'],
+.cz-page[data-view='ProgressReport'] [class*='segmentProgress'] { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .cz-page:is([data-view='CourseAdministrations'], [data-view='CoursesManagement']) :is(.filters,.filters-section,.filters-left,.filters-right) { flex-wrap: wrap; align-items: stretch; }
+  .cz-page:is([data-view='CourseAdministrations'], [data-view='CoursesManagement']) .filter-group { flex: 1 1 100%; min-width: 0; }
+  .cz-page[data-view='PracticeSegmentManager'] :is(.content-layout,.question-item) { display: flex; flex-direction: column; align-items: stretch; }
+  .cz-page[data-view='PracticeSegmentManager'] :is(.segments-sidebar,.main-content) { width: 100%; min-width: 0; }
+  .cz-page[data-view='ProgressReport'] :is([class*='topicHeader'],[class*='segmentHeader']) { flex-wrap: wrap; gap: .65rem; }
+  .cz-page[data-view='CreateAdministration'] :is(.form-row,.modal-actions) { flex-wrap: wrap; }
+}
+.cz-page[data-view='CoursesManagement'] > .filters-section,
+.cz-page[data-view='CourseAdministrations'] .filters-section {
+  padding: .875rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+}
+.cz-page[data-view='CourseAdministrations'] .groups-table-card > .table-container > .filters-section {
+  border: 0;
+  border-bottom: 1px solid var(--border-color);
+  border-radius: 0;
+}
+.cz-page[data-view='CoursesManagement'] .courses-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+.cz-page[data-view='CoursesManagement'] .courses-grid h3,
+.cz-page[data-view='CourseAdministrations'] td {
+  overflow-wrap: anywhere;
+}
+
+.cz-page:is([data-view='CourseEdit'], [data-view='AdministrationDetail']) .delivery-record {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cz-page[data-view='CourseEdit'] .delivery-status {
+  padding: .25rem .625rem;
+  border-radius: 1rem;
+  font-size: .75rem;
+  background: var(--accent-subtle);
+  color: var(--accent-primary);
+}
+.cz-page[data-view='CourseEdit'] .section-item:has(> .section-content) {
+  border-inline-start: .1875rem solid var(--accent-primary);
+}
+.cz-page[data-view='CourseEdit'] .section-content {
+  padding: clamp(.75rem, 2vw, 1.25rem);
+  border-top: 1px solid var(--border-color);
+}
+.cz-page[data-view='CourseEdit'] :is(.section-info, .section-content, .lesson-item) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cz-page[data-view='PracticeSegmentManager'] .content-layout {
+  align-items: start;
+}
+.cz-page[data-view='PracticeSegmentManager'] .segment-item + .segment-item,
+.cz-page[data-view='PracticeSegmentManager'] .questions-section + .questions-section {
+  border-top: 1px solid var(--border-color);
+}
+.cz-page[data-view='PracticeSegmentManager'] .segment-item.selected {
+  background: var(--accent-subtle);
+  border-radius: var(--radius-md);
+  padding-inline: .375rem;
+}
+.cz-page[data-view='PracticeSegmentManager'] .segment-detail-header {
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.cz-page[data-view='CreateAdministration'] .create-page-content {
+  inline-size: min(100%, 56rem);
+}
+.cz-page[data-view='CreateAdministration'] .delivery-roster-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1.5rem;
+  margin: 0;
+}
+.cz-page[data-view='CreateAdministration'] .delivery-roster-scope dt,
+.cz-page[data-view='CreateAdministration'] .delivery-selection {
+  color: var(--text-secondary);
+  font-size: .8125rem;
+}
+.cz-page[data-view='CreateAdministration'] .delivery-roster-scope dd {
+  margin: .125rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cz-page[data-view='CreateAdministration'] .delivery-invite-actions {
+  align-items: center;
+}
+.cz-page[data-view='CreateAdministration'] .delivery-selection {
+  margin-inline-end: auto;
+}
+.cz-page[data-view='AdministrationDetail'] .detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  padding: .875rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+}
+.cz-page[data-view='AdministrationDetail'] .administration-tabs {
+  flex-wrap: wrap;
+}
+.cz-page[data-view='ProgressReport'] :is(.czv-ProgressReport-infoCard, .czv-ProgressReport-progressOverviewCard) {
+  padding: clamp(.875rem, 2vw, 1.25rem);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+}
+.cz-page[data-view='ProgressReport'] .czv-ProgressReport-progressStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .75rem;
+}
+.cz-page[data-view='ProgressReport'] .czv-ProgressReport-statItem {
+  min-width: 0;
+  padding: .75rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+.cz-page[data-view='ProgressReport'] :is([class*='topicHeader'], [class*='segmentHeader']) {
+  gap: .625rem;
+  overflow-wrap: anywhere;
+}

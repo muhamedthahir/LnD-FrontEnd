@@ -1,3 +1,4 @@
+import '../assessmentPresentation.css';
 import { PageContent, ActionButton, Panel, LoadingState, EmptyState } from "../../../../design/Primitives";
 import { DialogLayer, DialogSurface } from "../../../../design/Dialog";
 import { useState, useEffect, useCallback } from 'react';
@@ -22,7 +23,7 @@ function AssessmentResults() {
     rating: 0,
     comment: ''
   });
-  const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
+  const [feedbackPending, setFeedbackPending] = useState(false);
   const getAuthHeader = () => ({
     'Content-Type': 'application/json',
     'Authorization': `Bearer ${accessToken || localStorage.getItem('accessToken')}`
@@ -38,7 +39,7 @@ function AssessmentResults() {
       const data = await response.json();
       setResults(data);
       if (data.show_feedback && !data.feedback_submitted) {
-        setTimeout(() => setShowFeedbackModal(true), 1000);
+        setShowFeedbackModal(true);
       }
     } catch (error) {
       console.error('Error fetching results:', error);
@@ -51,6 +52,7 @@ function AssessmentResults() {
     fetchResults();
   }, [fetchResults]);
   const handleSubmitFeedback = async () => {
+    if (feedbackPending) return;
     if (feedback.rating === 0) {
       toast.warning('Please select a rating');
       return;
@@ -64,7 +66,7 @@ function AssessmentResults() {
       if (!response.ok) throw new Error('Failed to submit feedback');
       toast.success('Thank you for your feedback!');
       setShowFeedbackModal(false);
-      setFeedbackSubmitted(true);
+
     } catch (error) {
       console.error('Error submitting feedback:', error);
       toast.error('Failed to submit feedback');
@@ -85,62 +87,64 @@ function AssessmentResults() {
       </PageContent>;
   }
   if (!results) {
-    return <PageContent className="results-page" view="AssessmentResults">
+    return <PageContent className="results-page" view="AssessmentResults" backAction={<ActionButton variant="secondary" onClick={() => navigate('/user/assessments')}>Back to Assessments</ActionButton>} title="Assessment Results">
         <EmptyState>
           <h3>Results not available</h3>
-          <ActionButton onClick={() => navigate('/user/assessments')}>Back to Assessments</ActionButton>
+
         </EmptyState>
       </PageContent>;
   }
-  const subtitle = results.assessment_title && results.assessment_title !== results.display_name ? results.assessment_title : null;
-  return <PageContent className="results-page" view="AssessmentResults">
-      <div className="results-container">
-        <ActionButton variant="quiet" className="as-back back-link" onClick={() => navigate('/user/assessments')}>
+  const subtitle = results.display_name && results.assessment_title && results.assessment_title !== results.display_name ? results.assessment_title : null;
+  const passingInMarks = results.threshold_type === 'ABSOLUTE_SCORE';
+  const resultScore = passingInMarks ? results.marks_obtained ?? '—' : results.score ?? '—';
+  const scoreUnit = passingInMarks ? ' marks' : '%';
+  const disqualified = results.status === 'DISQUALIFIED';
+  const passed = results.passed && !disqualified;
+  return <PageContent className="results-page" view="AssessmentResults" backAction={<ActionButton variant="quiet" className="as-back back-link" onClick={() => navigate('/user/assessments')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M19 12H5M12 19l-7-7 7-7" />
           </svg>
           Back to Assessments
-        </ActionButton>
+        </ActionButton>} title={<>{results.display_name || results.assessment_title}</>}>
+      <div className="results-container">
 
-        <header className="as-hero">
-          <span className="cz-eyebrow">Result</span>
-          <h1>{results.display_name || results.assessment_title}</h1>
-          {subtitle && <p>{subtitle}</p>}
-        </header>
 
-        <div className={`score-card ${results.passed ? 'passed' : 'failed'}`}>
-          <div className="score-visual">
+        {subtitle && <p className="as-subtitle">{subtitle}</p>}
+
+        <Panel className={`score-card ${passed ? 'passed' : 'failed'}`}>
+          <div className="score-visual" aria-hidden="true">
             <svg viewBox="0 0 120 120" className="score-ring">
               <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" strokeWidth="8" opacity="0.2" />
-              <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" strokeDasharray={`${results.score / 100 * 339.292} 339.292`} transform="rotate(-90 60 60)" />
+              <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" strokeDasharray={`${Math.max(0, Math.min(100, Number(results.score) || 0)) / 100 * 339.292} 339.292`} transform="rotate(-90 60 60)" />
             </svg>
             <div className="score-text">
-              <span className="score-value">{Math.round(results.score)}</span>
+              <span className="score-value">{results.score ?? '—'}</span>
               <span className="score-percent">%</span>
             </div>
           </div>
           <div className="score-info">
             <h2 className="result-status">
-              {results.passed ? <>
+              {passed ? <>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="28" height="28">
                     <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
                     <polyline points="22 4 12 14.01 9 11.01" />
                   </svg>
-                  Congratulations! You Passed
+                  Passed
                 </> : <>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="28" height="28">
                     <circle cx="12" cy="12" r="10" />
                     <line x1="15" y1="9" x2="9" y2="15" />
                     <line x1="9" y1="9" x2="15" y2="15" />
                   </svg>
-                  Keep Trying!
+                  {disqualified ? 'Disqualified' : 'Below passing score'}
                 </>}
             </h2>
-            <p className="result-message">
-              {results.passed ? 'You have successfully completed this assessment.' : `You need ${results.threshold_for_pass}% to pass. Don't give up!`}
-            </p>
+            <dl className="result-score-comparison">
+              <div><dt>Your score</dt><dd>{resultScore}{resultScore === '—' ? '' : scoreUnit}</dd></div>
+              <div><dt>Required to pass</dt><dd>{results.threshold_for_pass == null ? '—' : `${results.threshold_for_pass}${scoreUnit}`}</dd></div>
+            </dl>
           </div>
-        </div>
+        </Panel>
 
         {}
         <div className="stats-grid">
@@ -203,7 +207,7 @@ function AssessmentResults() {
                   <div className="segment-header">
                     <span className="segment-number">{index + 1}</span>
                     <span className="segment-name">{segment.name}</span>
-                    <span className={`segment-score ${segment.percentage >= results.threshold_for_pass ? 'passed' : 'failed'}`}>
+                    <span className={`segment-score ${segment.percentage >= 100 ? 'passed' : ''}`}>
                       {Math.round(segment.percentage)}%
                     </span>
                   </div>
@@ -264,7 +268,7 @@ function AssessmentResults() {
       </div>
 
       {}
-      {showFeedbackModal && <DialogLayer className="modal-overlay" onClose={() => setShowFeedbackModal(false)}>
+      {<DialogLayer open={Boolean(showFeedbackModal)} className="modal-overlay" onClose={() => setShowFeedbackModal(false)}>{Boolean(showFeedbackModal) ? <>
           <DialogSurface className="modal-content feedback-modal">
             <div className="modal-header">
               <h2>How was your experience?</h2>
@@ -274,7 +278,7 @@ function AssessmentResults() {
 
               <div className="rating-section">
                 <div className="rating-stars">
-                  {[1, 2, 3, 4, 5].map(star => <ActionButton key={star} aria-label={`Rate ${star} out of 5`} aria-pressed={feedback.rating === star} className={`star-btn ${feedback.rating >= star ? 'active' : ''}`} onClick={() => setFeedback({
+                  {[1, 2, 3, 4, 5].map(star => <ActionButton variant="secondary" key={star} aria-label={`Rate ${star} out of 5`} aria-pressed={feedback.rating === star} className={`star-btn ${feedback.rating >= star ? 'active' : ''}`} onClick={() => setFeedback({
                 ...feedback,
                 rating: star
               })}>
@@ -300,12 +304,12 @@ function AssessmentResults() {
               <Button variant="secondary" onClick={() => setShowFeedbackModal(false)}>
                 Skip
               </Button>
-              <Button variant="primary" onClick={handleSubmitFeedback}>
+              <Button variant="primary" disabled={feedbackPending || feedback.rating === 0} onClick={handleSubmitFeedback}>
                 Submit Feedback
               </Button>
             </div>
           </DialogSurface>
-        </DialogLayer>}
+        </> : null}</DialogLayer>}
     </PageContent>;
 }
 export default AssessmentResults;

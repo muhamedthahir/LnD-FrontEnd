@@ -1,10 +1,5 @@
-import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-function AssessmentAdministration() {
-  const navigate = useNavigate();
-  useEffect(() => {
-    navigate('/admin/assessments/management');
-  }, [navigate]);
-  return null;
+import { Navigate } from 'react-router-dom';
+
+export default function AssessmentAdministration() {
+  return <Navigate to="/admin/assessments/management" replace />;
 }
-export default AssessmentAdministration;

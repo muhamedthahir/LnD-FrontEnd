@@ -1,3 +1,4 @@
+import '../learner-journey.css';
 import { Toolbar, FieldGroup, ActionButton, PageContent, LoadingState } from "../../../../design/Primitives";
 import { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
@@ -153,8 +154,9 @@ function UserCourses() {
     label: 'Expired'
   }];
   return <PageContent className="user-courses-page" view="UserCourses">
-      <div className="courses-tabs la-tabs" role="tablist" aria-label="Course status">
-        {tabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} className={`tab-button ${activeTab === tab.id ? 'active' : ''}`} onClick={() => setActiveTab(tab.id)}>
+      <div className="course-catalog-controls">
+      <div className="courses-tabs la-tabs" role="group" aria-label="Course status">
+        {tabs.map(tab => <button key={tab.id} type="button" aria-pressed={activeTab === tab.id} className={`tab-button ${activeTab === tab.id ? 'active' : ''}`} onClick={() => setActiveTab(tab.id)}>
             {tab.label}
             <span className="tab-count">{tabCounts[tab.id] || 0}</span>
           </button>)}
@@ -175,15 +177,18 @@ function UserCourses() {
             <input type="text" placeholder="Search by course name..." value={search} onChange={e => setSearch(e.target.value)} className="filter-input" />
           </FieldGroup>
 
-          {(search || selectedCategory) && <ActionButton onClick={handleClearFilters} className="btn-clear-filters" title="Clear all filters" aria-label="Clear all filters">
+          {(search || selectedCategory) && <ActionButton variant="secondary" onClick={handleClearFilters} className="btn-clear-filters" title="Clear all filters" aria-label="Clear all filters">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="18" y1="6" x2="6" y2="18"></line>
                 <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
+              </svg> Clear filters
             </ActionButton>}
         </Toolbar>
       </div>
 
+      </div>
+
+      {!loading && <p className="course-result-count" role="status">{filteredCourses.length} {filteredCourses.length === 1 ? "course" : "courses"}</p>}
       {loading ? <LoadingState><p>Loading courses...</p></LoadingState> : filteredCourses.length === 0 ? <div className="empty-state">
           <div className="empty-state-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -192,9 +197,9 @@ function UserCourses() {
             </svg>
           </div>
           <h3>No Courses Found</h3>
-          <p>No courses available in this category.</p>
+          <p>{search || selectedCategory ? "Try clearing your search or choosing another category." : "You do not have courses in this status yet."}</p>
         </div> : <div className="courses-grid">
-          {filteredCourses.map(course => <CourseCard key={course.id} course={course} showProgress={activeTab === 'in_progress' || activeTab === 'completed'} />)}
+          {filteredCourses.map(course => <CourseCard key={course.id} course={course} showProgress />)}
         </div>}
     </PageContent>;
 }

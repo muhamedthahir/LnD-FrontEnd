@@ -254,3 +254,9 @@
 @media (max-width: 800px) {
   .cz-page[data-view=AssessmentUserMapping] .stats-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.groups-page .cz-table td small { display:block; margin-top:.2rem; font-size:.75rem; color:var(--text-secondary); }
+.groups-page .cz-table td a { font-weight:600; }
+.groups-page .cz-table .action-buttons { display:flex; flex-wrap:nowrap; gap:.5rem; }
+.groups-page .cz-table .action-buttons button { min-height:2.25rem; padding:.375rem .7rem; }
+.groups-page .filters .filter-group { flex:1 1 12rem; }

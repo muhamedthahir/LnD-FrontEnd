@@ -95,7 +95,6 @@ function PageLoader() {
 function App() {
   const { pathname } = useLocation()
   useEffect(() => updateMetadata(pathname), [pathname])
-
   return (
     <ApiProvider>
       <ThemeProvider>

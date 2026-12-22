@@ -1,3 +1,5 @@
+import './questionWorkspace.css';
+import useOwnInstitution from '../useOwnInstitution';
 import { PageContent, ActionButton, Panel, FieldGroup, FieldRow, Toolbar } from "../../../design/Primitives";
 import { useState, useEffect } from 'react';
 import { useDispatch } from 'react-redux';
@@ -10,6 +12,7 @@ import Dropdown from '../../../components/Dropdown/Dropdown';
 import Toggle from '../../../components/Toggle/Toggle';
 import RichTextEditor from '../../../components/RichTextEditor/RichTextEditor';
 function QuestionBankForm() {
+  const ownInstitution = useOwnInstitution();
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const {
@@ -174,17 +177,17 @@ function QuestionBankForm() {
         <div className="loading-state">Loading question bank...</div>
       </PageContent>;
   }
-  return <PageContent className="question-form-page" view="QuestionBankForm">
-      <Toolbar className="cz-context-bar"><div><ActionButton type="button" className="btn-secondary back-btn" onClick={() => navigate('/admin/questions/banks')}>
+  return <PageContent className="question-form-page" view="QuestionBankForm" title={isEditing ? "Edit Question Bank" : "Create Question Bank"} backAction={<ActionButton variant="secondary" type="button" className="btn-secondary back-btn" onClick={() => navigate('/admin/questions/banks')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="15 18 9 12 15 6" />
             </svg>
-            Back
-          </ActionButton></div></Toolbar>
+            Back to Question Banks
+          </ActionButton>}>
 
-      <form onSubmit={handleSubmit} className="form-card">
+
+      <form onSubmit={handleSubmit} className="form-card question-bank-form">
         <Panel className="form-section">
-          <h2>Basic Information</h2>
+          <h2>Bank information</h2>
 
           <FieldGroup className="form-group">
             <label>Name <span className="required">*</span></label>
@@ -198,11 +201,12 @@ function QuestionBankForm() {
         </Panel>
 
         <Panel className="form-section">
-          <h2>Settings</h2>
+          <h2>Bank settings</h2>
+          <p className="question-help">Set the publication status and optional defaults for new questions.</p>
 
           <FieldRow className="form-row">
             <FieldGroup className="form-group">
-              <Dropdown label="Institution" options={institutions} value={formData.institution_id} onChange={value => handleChange('institution_id', value)} placeholder="Select institution (optional)" searchable />
+              {ownInstitution !== null ? <><label htmlFor="question-bank-institution">Institution</label><input id="question-bank-institution" readOnly className="form-input" value={ownInstitution} /></> : <Dropdown label="Institution" options={institutions} value={formData.institution_id} onChange={value => handleChange('institution_id', value)} placeholder="Select institution (optional)" searchable />}
             </FieldGroup>
 
             <FieldGroup className="form-group">
@@ -235,10 +239,10 @@ function QuestionBankForm() {
         </Panel>
 
         <div className="form-actions">
-          <ActionButton type="button" className="btn-secondary" onClick={() => navigate('/admin/questions/banks')}>
+          <ActionButton variant="secondary" type="button" className="btn-secondary" onClick={() => navigate('/admin/questions/banks')}>
             Cancel
           </ActionButton>
-          <ActionButton type="submit" className="btn-primary" disabled={saving}>
+          <ActionButton variant="primary" type="submit" className="btn-primary" disabled={saving}>
             {saving ? 'Saving...' : isEditing ? 'Update Question Bank' : 'Create Question Bank'}
           </ActionButton>
         </div>

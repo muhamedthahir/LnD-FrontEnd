@@ -1,4 +1,10 @@
+import safeHtml from '../../../../utils/safeHtml'
+import useExclusiveAction from '../../../../hooks/useExclusiveAction';
+import { Dialog } from '../../../../design/Dialog';
+import useMediaQuery from '../../../../hooks/useMediaQuery';
+import ResizeHandle from '../../../../design/ResizeHandle';
 import AssessmentDialogs from '../../../../design/AssessmentDialogs';
+import '../assessmentPresentation.css';
 import { PageContent, ActionButton, Toolbar } from "../../../../design/Primitives";
 import { createViewStyles } from "../../../../design/viewStyles";
 const styles = createViewStyles("AssessmentTake");
@@ -9,7 +15,8 @@ import { toast } from 'react-toastify';
 import Button from '../../../../components/Button/Button';
 import CodeEditor from '../../../CodeEditor/CodeEditor';
 import { useAssessmentClipboardGuard } from "../../../../hooks/useAssessmentClipboardGuard.js";
-import { saveAssessmentDraft } from "../../../../utils/assessmentDraftStorage.js";
+import { createAttemptWrites } from './attemptWrites.js';
+import { loadAssessmentDraft, saveAssessmentDraft } from "../../../../utils/assessmentDraftStorage.js";
 import { LANGUAGE_KEY_MAP } from "../../../../constants/constants.js";
 const isConfigFlagEnabled = (value, defaultEnabled = true) => {
   if (value === undefined || value === null) return defaultEnabled;
@@ -50,8 +57,15 @@ const normalizeSegmentAnswers = (savedAnswers, questionList) => {
   }
   return map;
 };
-const mergeSegmentAnswers = (savedAnswers, questionList, segmentId, cacheRef) => {
+const mergeSegmentAnswers = (mappingId, savedAnswers, questionList, segmentId, cacheRef) => {
   const fromServer = normalizeSegmentAnswers(savedAnswers, questionList);
+  for (const q of questionList) {
+    if ((q.question_type || q.type) !== 'PROGRAMMING') continue;
+    const draft = loadAssessmentDraft(mappingId, q.id);
+    if (!draft) continue;
+    fromServer[q.id] = draft.code;
+    if (draft.language) fromServer[`${q.id}_lang`] = draft.language;
+  }
   const cached = segmentId ? cacheRef.current[segmentId] || {} : {};
   return {
     ...fromServer,
@@ -79,6 +93,7 @@ function AssessmentTake() {
   const isSecureWindow = searchParams.get('secure') === 'true' || location.pathname.startsWith('/secure/');
   const [assessmentData, setAssessmentData] = useState(null);
   const [testEntered, setTestEntered] = useState(false);
+  const [runExclusive, navigationPending] = useExclusiveAction();
   const switchCountRef = useRef(0);
   const [currentSegmentIndex, setCurrentSegmentIndex] = useState(0);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -95,14 +110,17 @@ function AssessmentTake() {
   const initialLoadRef = useRef(true);
   const hasFetchedRef = useRef(false);
   const navigateRef = useRef(navigate);
-  const draftSaveTimersRef = useRef({});
+  const [writes] = useState(createAttemptWrites);
+  const [forcedReason, setForcedReason] = useState('');
+  const [submissionFailed, setSubmissionFailed] = useState(false);
   useEffect(() => {
     navigateRef.current = navigate;
   }, [navigate]);
   const PROGRESS_SAVE_INTERVAL = 10;
   const [showQuestionNav, setShowQuestionNav] = useState(false);
+  const compactQuestionNav = useMediaQuery('(max-width: 1200px)');
   const [problemWidth, setProblemWidth] = useState(34);
-  const resizingProblemRef = useRef(false);
+  const problemContainerRef = useRef(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [showSegmentEndModal, setShowSegmentEndModal] = useState(false);
   const [showSegmentSubmitModal, setShowSegmentSubmitModal] = useState(false);
@@ -202,7 +220,7 @@ function AssessmentTake() {
         switchCountRef.current = data.tab_switch_count;
       }
       const initialSegmentId = data.segments?.[data.current_segment_index || 0]?.id;
-      setAnswers(mergeSegmentAnswers(data.saved_answers, loadedQuestions, initialSegmentId, segmentAnswersCacheRef));
+      setAnswers(mergeSegmentAnswers(mappingId, data.saved_answers, loadedQuestions, initialSegmentId, segmentAnswersCacheRef));
       segmentTimeoutFiredRef.current = false;
       if (data.resume_count > 0) {
         toast.info(`Resuming assessment (Resume #${data.resume_count}). Time remaining: ${formatTime(data.time_remaining)}`);
@@ -229,8 +247,7 @@ function AssessmentTake() {
       if (timerRef.current) clearInterval(timerRef.current);
       if (progressSaveRef.current) clearInterval(progressSaveRef.current);
       if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
-      Object.values(draftSaveTimersRef.current).forEach(clearTimeout);
-      draftSaveTimersRef.current = {};
+      writes.dispose();
     };
   }, [apiBaseUrl, mappingId, fetchAssessmentData]);
   useEffect(() => {
@@ -270,7 +287,6 @@ function AssessmentTake() {
     if (!assessmentData) return;
     let lastTick = Date.now();
     timerRef.current = setInterval(() => {
-      if (exitingRef.current) return;
       const elapsed = Math.floor((Date.now() - lastTick) / 1000);
       if (elapsed < 1) return;
       lastTick += elapsed * 1000;
@@ -281,7 +297,7 @@ function AssessmentTake() {
     return () => clearInterval(timerRef.current);
   }, [assessmentData]);
   useEffect(() => {
-    if (!assessmentData || exitingRef.current) return;
+    if (!assessmentData) return;
     if (timeRemaining <= 0) {
       if (!autoSubmitFiredRef.current) timeoutActionsRef.current.autoSubmit?.();
     } else if (assessmentData.timing_mode !== 'OVERALL' && segmentTimeRemaining <= 0 && !segmentTimeoutFiredRef.current) {
@@ -359,7 +375,7 @@ function AssessmentTake() {
       setPendingFullscreenExit(false);
       setShowFullscreenRequiredModal(false);
     } catch (error) {
-      console.error('Fullscreen error:', error);
+      throw new Error('Fullscreen was blocked. Allow fullscreen in your browser and try again.', {cause: error});
     }
   };
   const handleConfirmExitFullscreen = () => {
@@ -378,14 +394,13 @@ function AssessmentTake() {
   };
   const handleReturnToFullscreen = () => {
     setProctoringWarning(null);
-    enterFullScreen();
+    enterFullScreen().catch(error => toast.error(error.message));
   };
   const logProctoringEvent = async (eventType, details = {}) => {
     try {
       let segment = assessmentData?.segments?.[currentSegmentIndex];
       await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/proctoring-log`, {
         method: 'POST',
-        headers: await getAuthHeader(),
         body: JSON.stringify({
           event_type: eventType,
           details,
@@ -403,9 +418,8 @@ function AssessmentTake() {
       const segmentId = currentSegment?.id || null;
       const segmentDuration = currentSegment?.segment_duration || 0;
       const timeSpent = segmentDuration - segmentTimeRemaining;
-      await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/save-progress`, {
+      await writes.enqueue("progress", () => authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/save-progress`, {
         method: 'POST',
-        headers: await getAuthHeader(),
         body: JSON.stringify({
           current_segment_index: currentSegmentIndex,
           current_question_index: currentQuestionIndex,
@@ -415,11 +429,13 @@ function AssessmentTake() {
           segment_id: segmentId,
           time_spent: timeSpent > 0 ? timeSpent : 0
         })
-      });
+      }));
+      return true;
     } catch (error) {
       console.error('Failed to save progress:', error);
+      return false;
     }
-  }, [apiBaseUrl, mappingId, assessmentData, currentSegmentIndex, currentQuestionIndex, timeRemaining, segmentTimeRemaining, authFetch]);
+  }, [apiBaseUrl, mappingId, assessmentData, currentSegmentIndex, currentQuestionIndex, timeRemaining, segmentTimeRemaining, totalTimeWorked, authFetch, writes]);
   const saveProgressRef = useRef(saveProgress);
   useEffect(() => {
     saveProgressRef.current = saveProgress;
@@ -433,7 +449,7 @@ function AssessmentTake() {
   useEffect(() => {
     if (!assessmentData) return;
     progressSaveRef.current = setInterval(() => {
-      saveProgressRef.current();
+      if (!exitingRef.current && !segmentTimeoutFiredRef.current) saveProgressRef.current();
     }, PROGRESS_SAVE_INTERVAL * 1000);
     const handleBeforeUnload = () => {
       if (exitingRef.current) return;
@@ -447,10 +463,10 @@ function AssessmentTake() {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
   }, [assessmentData, testEntered]);
-  const handleAutoSubmit = async () => {
+  const handleAutoSubmit = async (reason = 'Assessment time expired') => {
     if (autoSubmitFiredRef.current) return;
     autoSubmitFiredRef.current = true;
-    toast.info('Time is up! Auto-submitting your assessment...');
+    setForcedReason(reason);
     await submitAssessment(true);
   };
   const startExceededCountdown = () => {
@@ -465,14 +481,7 @@ function AssessmentTake() {
         clearInterval(countdownTimerRef.current);
         countdownTimerRef.current = null;
         setTabSwitchCountdown(0);
-        submitAssessment(true).then(success => {
-          if (success && isSecureWindow) {
-            toast.success('Assessment submitted. Closing window...');
-            setTimeout(() => {
-              window.close();
-            }, 1500);
-          }
-        });
+        timeoutActionsRef.current.autoSubmit('Tab switch limit exceeded');
       } else {
         setTabSwitchCountdown(remaining);
       }
@@ -480,6 +489,8 @@ function AssessmentTake() {
   };
   const handleSegmentTimeout = () => {
     if (currentSegmentIndex < (assessmentData?.segments?.length || 1) - 1) {
+      setShowSubmitModal(false);
+      setShowSegmentSubmitModal(false);
       setShowSegmentEndModal(true);
     } else if (!autoSubmitFiredRef.current) {
       handleAutoSubmit();
@@ -494,29 +505,22 @@ function AssessmentTake() {
       };
     }
   };
-  const scheduleProgrammingDraftSave = useCallback((questionId, code, language) => {
-    if (!apiBaseUrl || !mappingId || !questionId || !language || !code?.trim()) return;
+  const sendAnswer = body => authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/save-answer`, {
+    method: 'POST',
+    body: JSON.stringify(body)
+  });
+  const saveAnswer = body => writes.enqueue(body.question_id, () => sendAnswer(body));
+  const warnUnsaved = () => toast.error('Answer not saved. Check your connection and retry.', {toastId: 'answer-save'});
+  const runNavigation = action => {
+    if (exitingRef.current || segmentTimeoutFiredRef.current) return;
+    return runExclusive(action).catch(warnUnsaved);
+  };
+  const scheduleProgrammingDraftSave = (questionId, code, language) => {
     saveAssessmentDraft(mappingId, questionId, code, language);
-    if (draftSaveTimersRef.current[questionId]) {
-      clearTimeout(draftSaveTimersRef.current[questionId]);
-    }
-    draftSaveTimersRef.current[questionId] = setTimeout(async () => {
-      try {
-        await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/save-answer`, {
-          method: 'POST',
-          headers: await getAuthHeader(),
-          body: JSON.stringify({
-            question_id: questionId,
-            question_type: 'PROGRAMMING',
-            answer: code,
-            language
-          })
-        });
-      } catch (error) {
-        console.error('Failed to auto-save programming draft:', error);
-      }
-    }, 3000);
-  }, [apiBaseUrl, mappingId]);
+    writes.schedule(questionId, code, () => sendAnswer({
+      question_id: questionId, question_type: 'PROGRAMMING', answer: code, language
+    }), warnUnsaved);
+  };
   const normalizeMcqAnswer = answer => {
     if (Array.isArray(answer)) {
       return answer.map(v => {
@@ -528,6 +532,7 @@ function AssessmentTake() {
     return Number.isNaN(n) ? answer : n;
   };
   const handleAnswerChange = async (questionId, answer, type) => {
+    if (exitingRef.current || segmentTimeoutFiredRef.current) return;
     const storedAnswer = type === 'MCQ' ? normalizeMcqAnswer(answer) : answer;
     const newAnswers = {
       ...answers,
@@ -541,59 +546,54 @@ function AssessmentTake() {
       accumulateQuestionTime(questionId);
       timeTakenMs = consumeQuestionTime(questionId);
     }
-    try {
-      await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/save-answer`, {
-        method: 'POST',
-        headers: await getAuthHeader(),
-        body: JSON.stringify({
-          question_id: questionId,
-          question_type: type,
-          answer: storedAnswer,
-          time_taken_ms: timeTakenMs
-        })
-      });
-    } catch (error) {
-      console.error('Failed to save answer:', error);
-    }
+    await saveAnswer({
+      question_id: questionId, question_type: type, answer: storedAnswer, time_taken_ms: timeTakenMs
+    }).catch(warnUnsaved);
   };
   const currentQuestion = questions[currentQuestionIndex];
   const currentSegment = assessmentData?.segments?.[currentSegmentIndex];
+  const [review, setReview] = useState(() => new Map());
+  const segmentKey = currentSegment?.id ?? currentSegmentIndex;
+  const questionId = currentQuestion?.id;
+  const answeredCount = questions.filter(q => isQuestionAnswered(answers, q)).length;
+  const allAnswered = questions.length > 0 && answeredCount === questions.length;
+  useEffect(() => {
+    if (!testEntered || questionId == null) return;
+    setReview(previous => {
+      const segment = previous.get(segmentKey);
+      if (segment?.visited.has(questionId) && segment.allAnswered === allAnswered) return previous;
+      const visited = new Set(segment?.visited).add(questionId);
+      return new Map(previous).set(segmentKey, {visited, allAnswered});
+    });
+  }, [testEntered, segmentKey, questionId, allAnswered]);
   const isProgrammingQuestion = currentQuestion && (currentQuestion.type === 'PROGRAMMING' || currentQuestion.question_type === 'PROGRAMMING');
   const canGoBack = currentQuestionIndex > 0;
   const canGoNext = currentQuestionIndex < questions.length - 1;
   const isLastQuestion = currentQuestionIndex === questions.length - 1;
   const isLastSegment = currentSegmentIndex === (assessmentData?.segments?.length || 1) - 1;
-  const handlePrevious = async () => {
+  const handlePrevious = () => runNavigation(async () => {
     if (canGoBack) {
       await saveCurrentProgress();
       setCurrentQuestionIndex(prev => prev - 1);
     }
-  };
+  });
   const saveCurrentProgress = async () => {
     if (!assessmentData || !currentQuestion) return;
     accumulateQuestionTime(currentQuestion.id);
-    await saveProgressRef.current?.();
+    const progress = saveProgressRef.current?.();
     const qType = currentQuestion.question_type || currentQuestion.type;
     if (qType === 'MCQ') {
       const currentAnswer = getQuestionAnswerValue(answers, currentQuestion.id);
       const hasSelection = Array.isArray(currentAnswer) ? currentAnswer.length > 0 : currentAnswer !== undefined && currentAnswer !== null && currentAnswer !== '';
       if (hasSelection) {
-        try {
-          await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/save-answer`, {
-            method: 'POST',
-            headers: await getAuthHeader(),
-            body: JSON.stringify({
-              question_id: currentQuestion.id,
-              question_type: 'MCQ',
-              answer: currentAnswer,
-              time_taken_ms: consumeQuestionTime(currentQuestion.id)
-            })
-          });
-        } catch (error) {
-          console.error('Failed to save MCQ answer on navigation:', error);
-        }
+        await saveAnswer({
+          question_id: currentQuestion.id, question_type: 'MCQ', answer: currentAnswer,
+          time_taken_ms: consumeQuestionTime(currentQuestion.id)
+        });
       }
     }
+    if (!await progress) throw new Error('Progress could not be saved. Please retry.');
+    await writes.flush();
   };
   const cacheCurrentSegmentAnswers = () => {
     const segId = assessmentData?.segments?.[currentSegmentIndex]?.id;
@@ -603,29 +603,7 @@ function AssessmentTake() {
       };
     }
   };
-  const saveAllMcqAnswersInSegment = async () => {
-    for (const q of questions) {
-      const qType = q.question_type || q.type;
-      if (qType !== 'MCQ') continue;
-      const val = getQuestionAnswerValue(answers, q.id);
-      const hasSelection = Array.isArray(val) ? val.length > 0 : val !== undefined && val !== null && val !== '';
-      if (!hasSelection) continue;
-      try {
-        await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/save-answer`, {
-          method: 'POST',
-          headers: await getAuthHeader(),
-          body: JSON.stringify({
-            question_id: q.id,
-            question_type: 'MCQ',
-            answer: val
-          })
-        });
-      } catch (error) {
-        console.error('Failed to save MCQ answer before segment switch:', error);
-      }
-    }
-  };
-  const handleNext = async () => {
+  const handleNext = () => runNavigation(async () => {
     await saveCurrentProgress();
     if (canGoNext) {
       setCurrentQuestionIndex(prev => prev + 1);
@@ -636,41 +614,40 @@ function AssessmentTake() {
         setShowSegmentSubmitModal(true);
       }
     }
-  };
-  const handleJumpToQuestion = async index => {
+  });
+  const handleJumpToQuestion = (index) => runNavigation(async () => {
     if (index >= 0 && index < questions.length) {
-      console.log('jumping to question', index);
       await saveCurrentProgress();
       setCurrentQuestionIndex(index);
+      if (compactQuestionNav) setShowQuestionNav(false);
     }
-  };
-  const handleMoveToNextSegment = async () => {
-    setShowSegmentEndModal(false);
-    setShowSegmentSubmitModal(false);
+  });
+  const handleMoveToNextSegment = () => runExclusive(async () => {
     cacheCurrentSegmentAnswers();
-    await saveAllMcqAnswersInSegment();
-    await saveCurrentProgress();
     try {
+      await saveCurrentProgress();
+      if (exitingRef.current) return;
       const response = await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/next-segment`, {
         method: 'POST',
         headers: await getAuthHeader()
       });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        toast.error(errorData.error || 'Failed to move to next segment');
-        return;
+        throw new Error(errorData.error || 'Failed to move to next segment');
       }
       const data = await response.json();
       const nextIndex = data.segment_index ?? currentSegmentIndex + 1;
       const nextSegmentSeconds = data.segment_time_remaining ?? data.segment_duration ?? 0;
       const nextQuestions = data.questions || [];
+      if (!nextQuestions.length || nextIndex <= currentSegmentIndex) throw new Error('Missing next segment');
       segmentTimeoutFiredRef.current = false;
       setShowSegmentEndModal(false);
+      setShowSegmentSubmitModal(false);
       setCurrentSegmentIndex(nextIndex);
       setQuestions(nextQuestions);
       setCurrentQuestionIndex(0);
       setSegmentTimeRemaining(nextSegmentSeconds);
-      setAnswers(mergeSegmentAnswers(data.saved_answers, nextQuestions, data.segment?.id || assessmentData?.segments?.[nextIndex]?.id, segmentAnswersCacheRef));
+      setAnswers(mergeSegmentAnswers(mappingId, data.saved_answers, nextQuestions, data.segment?.id || assessmentData?.segments?.[nextIndex]?.id, segmentAnswersCacheRef));
       questionEnterTsRef.current = performance.now();
       const segmentName = data.segment?.name || assessmentData?.segments?.[nextIndex]?.name;
       if (segmentName) {
@@ -678,19 +655,17 @@ function AssessmentTake() {
       }
     } catch (error) {
       console.error('Error moving to next segment:', error);
-      toast.error('Failed to move to next segment');
+      throw new Error('Could not save or advance. Check your connection and retry.', {cause: error});
     }
-  };
-  const handleSegmentSwitch = async targetIndex => {
+  });
+  const handleSegmentSwitch = (targetIndex) => runNavigation(async () => {
     if (targetIndex === currentSegmentIndex) return;
     cacheCurrentSegmentAnswers();
-    await saveAllMcqAnswersInSegment();
     await saveCurrentProgress();
-    await saveProgressRef.current?.();
+    if (exitingRef.current || segmentTimeoutFiredRef.current) return;
     try {
       const response = await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/switch-segment`, {
         method: 'POST',
-        headers: await getAuthHeader(),
         body: JSON.stringify({
           segment_index: targetIndex
         })
@@ -698,11 +673,13 @@ function AssessmentTake() {
       if (response.ok) {
         const data = await response.json();
         const segmentQuestions = data.questions || [];
+        segmentTimeoutFiredRef.current = false;
+        setShowSegmentEndModal(false);
         setCurrentSegmentIndex(targetIndex);
         setQuestions(segmentQuestions);
         setCurrentQuestionIndex(0);
         setSegmentTimeRemaining(data.segment_time_remaining ?? data.segment_duration ?? 0);
-        setAnswers(mergeSegmentAnswers(data.saved_answers, segmentQuestions, data.segment?.id || assessmentData?.segments?.[targetIndex]?.id, segmentAnswersCacheRef));
+        setAnswers(mergeSegmentAnswers(mappingId, data.saved_answers, segmentQuestions, data.segment?.id || assessmentData?.segments?.[targetIndex]?.id, segmentAnswersCacheRef));
         questionEnterTsRef.current = performance.now();
         toast.success(`Switched to ${assessmentData.segments[targetIndex]?.name || 'segment'}`);
       } else {
@@ -713,7 +690,7 @@ function AssessmentTake() {
       console.error('Error switching segment:', error);
       toast.error('Failed to switch segment');
     }
-  };
+  });
   const submitSavedProgrammingAnswers = async () => {
     for (const q of questions) {
       const qType = q.question_type || q.type;
@@ -725,9 +702,8 @@ function AssessmentTake() {
       try {
         accumulateQuestionTime(q.id);
         const codeTimeMs = consumeQuestionTime(q.id);
-        await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/submit-code`, {
+        await writes.enqueue(q.id, () => authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/submit-code`, {
           method: 'POST',
-          headers: await getAuthHeader(),
           body: JSON.stringify({
             question_id: q.id,
             code,
@@ -735,20 +711,22 @@ function AssessmentTake() {
             time_taken_ms: codeTimeMs
           }),
           signal: AbortSignal.timeout(25000)
-        });
+        }), false);
       } catch (error) {
-        console.error('Auto-submit saved code failed for question', q.id, error);
+        throw new Error('Failed to submit saved code.', {cause: error});
       }
     }
   };
   const submitAssessment = async (isAutoSubmit = false) => {
+    if (exitingRef.current) return false;
+    setSubmissionFailed(false);
     try {
       setSubmitting(true);
       exitingRef.current = true;
+      await writes.flush();
       await submitSavedProgrammingAnswers();
       const response = await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/submit`, {
         method: 'POST',
-        headers: await getAuthHeader(),
         body: JSON.stringify({
           answers,
           is_auto_submit: isAutoSubmit,
@@ -762,7 +740,7 @@ function AssessmentTake() {
       }
       const data = await response.json();
       if (document.fullscreenElement) {
-        document.exitFullscreen();
+        Promise.resolve().then(() => document.exitFullscreen()).catch(() => toast.warning('Submitted. Press Escape to exit fullscreen.'));
       }
       toast.success('Assessment submitted successfully!');
       setShowSubmitModal(false);
@@ -790,7 +768,8 @@ function AssessmentTake() {
       console.error('Error submitting:', error);
       toast.error('Failed to submit assessment');
       exitingRef.current = false;
-      if (!isTabLimitExceeded) setShowSubmitModal(true);
+      setSubmissionFailed(true);
+      if (!autoSubmitFiredRef.current) setShowSubmitModal(true);
       return false;
     } finally {
       setSubmitting(false);
@@ -810,11 +789,7 @@ function AssessmentTake() {
     if (!q) return '';
     if (index === currentQuestionIndex) return 'current';
     if (isQuestionAnswered(answers, q)) return 'answered';
-    if (index < currentQuestionIndex) return 'visited';
-    return '';
-  };
-  const getAnsweredCount = () => {
-    return questions.filter(q => isQuestionAnswered(answers, q)).length;
+    return review.get(segmentKey)?.visited.has(q.id) ? 'visited' : 'not visited';
   };
   if (loading) {
     return <PageContent className={`${styles.assessmentTakePage} ${styles.loading}`} view="AssessmentTake">
@@ -823,18 +798,65 @@ function AssessmentTake() {
       </PageContent>;
   }
   if (!assessmentData) {
-    return <PageContent className={`${styles.assessmentTakePage} ${styles.error}`} view="AssessmentTake">
+    return <PageContent className={`${styles.assessmentTakePage} ${styles.error}`} view="AssessmentTake" backAction={<Button variant="secondary" onClick={() => navigate('/user/assessments')}>Back to Assessments</Button>} title="Assessment Take">
         <h3>Could not load assessment</h3>
-        <Button onClick={() => navigate('/user/assessments')}>Back to Assessments</Button>
+
       </PageContent>;
   }
   if (questions.length === 0) {
-    return <PageContent className={`${styles.assessmentTakePage} ${styles.error}`} view="AssessmentTake">
+    return <PageContent className={`${styles.assessmentTakePage} ${styles.error}`} view="AssessmentTake" backAction={<Button variant="secondary" onClick={() => navigate('/user/assessments')}>Back to Assessments</Button>} title="Assessment Take">
         <h3>No questions available for this segment</h3>
         <p>Please contact your administrator or try resuming again later.</p>
-        <Button onClick={() => navigate('/user/assessments')}>Back to Assessments</Button>
+
       </PageContent>;
   }
+  const questionNavigation = <>
+            {}
+            {assessmentData?.segments && assessmentData.segments.length > 1 && <div className={styles.segmentsSection}>
+                <h3>Segments</h3>
+                <div className={styles.segmentsList}>
+                  {assessmentData.segments.map((segment, index) => {
+              const isCurrentSegment = index === currentSegmentIndex;
+              const completed = !isCurrentSegment && review.get(segment.id ?? index)?.allAnswered;
+              const isFutureSegment = index > currentSegmentIndex;
+              const allowSegmentSwitch = isConfigFlagEnabled(assessmentData.allow_segment_switch, true);
+              const canSwitch = allowSegmentSwitch && !isCurrentSegment;
+              const segmentTitle = isCurrentSegment ? segment.name : !allowSegmentSwitch ? isFutureSegment ? 'Complete current segment first' : 'Segment navigation is disabled' : `Go to ${segment.name}`;
+              return <ActionButton variant="secondary" key={segment.id} className={`${styles.segmentItem} ${isCurrentSegment ? styles.segmentItemCurrent : ''} ${completed ? styles.segmentItemCompleted : ''} ${isFutureSegment && !allowSegmentSwitch ? styles.segmentItemUpcoming : ''}`} onClick={() => canSwitch && handleSegmentSwitch(index)} disabled={!canSwitch} aria-disabled={navigationPending || undefined} title={segmentTitle}>
+                        <span className={styles.segmentNumber}>{index + 1}</span>
+                        <span className={styles.segmentName}>{segment.name}</span>
+                        {isCurrentSegment && <span className={styles.segmentBadgeCurrent}>Current</span>}
+                        {completed && <svg role="img" aria-label="All questions answered" className={styles.checkIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>}
+                      </ActionButton>;
+            })}
+                </div>
+              </div>}
+
+            <div className={styles.navHeader}>
+              <h3>{assessmentData.segments?.length > 1 ? 'Questions in this segment' : 'Questions'}</h3>
+              <div className={styles.navStats}>
+                <span className={`${styles.stat} ${styles.statAnswered}`}>{answeredCount} answered</span>
+                <span className={styles.stat}>{questions.length - answeredCount} remaining</span>
+              </div>
+            </div>
+            <div className={styles.navGrid}>
+              {questions.map((q, index) => {
+            const status = getQuestionStatus(index);
+            return <ActionButton variant="secondary" key={q.id || index} className={`${styles.navItem} ${status === 'current' ? styles.navItemCurrent : ''} ${status === 'answered' ? styles.navItemAnswered : ''} ${status === 'visited' ? styles.navItemVisited : ''}`} aria-label={`Question ${index + 1}, ${status}`} aria-current={index === currentQuestionIndex ? 'step' : undefined} aria-disabled={navigationPending || undefined} onClick={() => handleJumpToQuestion(index)}>
+                    {index + 1}
+                  </ActionButton>;
+          })}
+            </div>
+            <div className={styles.navLegend}>
+              <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotCurrent}`}></span> Current</span>
+              <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotAnswered}`}></span> Answered</span>
+              <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotVisited}`}></span> Visited</span>
+              <span className={styles.legendItem}><span className={styles.dot}></span> Not visited</span>
+            </div>
+
+          </>;
   return <PageContent className={`${styles.assessmentTakePage} ${isFullScreen ? styles.fullscreen : ''}`} view="AssessmentTake">
       {}
 
@@ -847,7 +869,7 @@ function AssessmentTake() {
             <line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
           <span>{proctoringWarning}</span>
-          {pendingFullscreenExit && assessmentData?.proctoring?.full_screen_mandatory && <ActionButton onClick={handleReturnToFullscreen} style={{
+          {pendingFullscreenExit && assessmentData?.proctoring?.full_screen_mandatory && <ActionButton variant="secondary" onClick={handleReturnToFullscreen} style={{
         background: 'var(--bg-card)',
         color: 'var(--error)',
         padding: '4px 12px',
@@ -857,26 +879,28 @@ function AssessmentTake() {
       }}>
               Return to Fullscreen
             </ActionButton>}
-          <ActionButton onClick={() => setProctoringWarning(null)}>×</ActionButton>
+          <ActionButton variant="secondary" onClick={() => setProctoringWarning(null)}>×</ActionButton>
         </div>}
 
       {}
-      <Toolbar className="cz-context-bar"><div className={styles.headerLeft}><strong>{assessmentData.display_name || assessmentData.administrator_name || assessmentData.assessment_title}</strong>{currentSegment && <span className={styles.segmentBadge}>{currentSegment.name}</span>}</div><div className={styles.headerCenter}><div className={styles.timer}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="18" height="18"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg><span className={timeRemaining < 300 ? styles.timerWarning : ''}>{formatTime(timeRemaining)}</span></div>{assessmentData.timing_mode !== 'OVERALL' && <div className={`${styles.timer} ${styles.segmentTimer}`}>
-              <span className={styles.timerLabel}>Segment:</span>
+      <Toolbar className="cz-context-bar attempt-toolbar"><div className={styles.headerLeft}><h1 className="cz-session-title">{assessmentData.display_name || assessmentData.administrator_name || assessmentData.assessment_title}</h1>{currentSegment && <span className={styles.segmentBadge}>{currentSegment.name}</span>}</div><div className={styles.headerCenter}><div className={styles.timer} aria-label="Assessment time remaining"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="18" height="18"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg><span className={timeRemaining < 300 ? styles.timerWarning : ''}>{formatTime(timeRemaining)}</span></div>{assessmentData.timing_mode !== 'OVERALL' && <div className={`${styles.timer} ${styles.segmentTimer}`}>
+              <span className={styles.timerLabel}>Segment time</span>
               <span className={segmentTimeRemaining < 60 ? styles.timerWarning : ''}>
                 {formatTime(segmentTimeRemaining)}
               </span>
             </div>}</div><div className={styles.headerRight}><span className={styles.progressText}>
-            Question {currentQuestionIndex + 1} of {questions.length}</span><ActionButton className={styles.toggleNavBtn} onClick={() => setShowQuestionNav(!showQuestionNav)} aria-expanded={showQuestionNav} aria-label={showQuestionNav ? 'Hide questions' : 'Show questions'} title={showQuestionNav ? 'Hide navigation' : 'Show navigation'}><span>{showQuestionNav ? 'Hide questions' : 'Show questions'}</span>
+            Question {currentQuestionIndex + 1} of {questions.length}{assessmentData.segments?.length > 1 && ' in this segment'}</span><ActionButton variant="secondary" className={styles.toggleNavBtn} onClick={() => setShowQuestionNav(!showQuestionNav)} aria-expanded={showQuestionNav} aria-controls="assessment-question-navigation" aria-label={showQuestionNav ? 'Hide questions' : 'Show questions'} title={showQuestionNav ? 'Hide navigation' : 'Show navigation'}><span>{showQuestionNav ? 'Hide questions' : 'Show questions'}</span>
 
-          </ActionButton></div></Toolbar>
+          </ActionButton><ActionButton variant="primary" className={styles.submitBtn} aria-disabled={navigationPending || undefined} onClick={() => runNavigation(async () => { await saveCurrentProgress(); isLastSegment ? setShowSubmitModal(true) : setShowSegmentSubmitModal(true) })}>
+              {isLastSegment ? 'Submit Test' : 'Submit Segment'}
+            </ActionButton></div></Toolbar>
 
       <div className={`${styles.assessmentBody} ${!showQuestionNav ? styles.navigationHidden : ''}`}>
         {}
         <section className={`${styles.questionArea} ${isProgrammingQuestion ? styles.questionAreaProgramming : ''}`}>
           {currentQuestion ? <div className={`${styles.questionContainer} ${isProgrammingQuestion ? styles.questionContainerProgramming : ''}`}>
               <div className={styles.questionHeader}>
-                <span className={styles.questionNumber}>Question {currentQuestionIndex + 1}</span>
+                <span className={styles.questionNumber} aria-live="polite">Question {currentQuestionIndex + 1}</span>
                 <span className={styles.questionType}>
                   {currentQuestion.type === 'PROGRAMMING' || currentQuestion.question_type === 'PROGRAMMING' ? 'Coding' : 'MCQ'}
                 </span>
@@ -884,7 +908,7 @@ function AssessmentTake() {
 
               {currentQuestion.type === 'MCQ' || currentQuestion.question_type === 'MCQ' ? <div className={styles.mcqQuestion}>
                   <div className={styles.questionText} dangerouslySetInnerHTML={{
-              __html: currentQuestion.question_text || currentQuestion.name || currentQuestion.description || 'Question not available'
+              __html: safeHtml(currentQuestion.question_text || currentQuestion.name || currentQuestion.description || 'Question not available')
             }} />
 
                   <div className={styles.optionsList}>
@@ -907,13 +931,13 @@ function AssessmentTake() {
                   }} />
                           <span className={styles.optionMarker}>{String.fromCharCode(65 + idx)}</span>
                           <span className={styles.optionText} dangerouslySetInnerHTML={{
-                    __html: optionText
+                    __html: safeHtml(optionText)
                   }} />
                         </label>;
               })}
                   </div>
                   {(!currentQuestion.options || currentQuestion.options.length === 0) && <p className={styles.noOptions}>No options available for this question.</p>}
-                </div> : currentQuestion.type === 'PROGRAMMING' || currentQuestion.question_type === 'PROGRAMMING' ? <div className={styles.programmingQuestion} style={{"--problem-width": `${problemWidth}%`}}>
+                </div> : currentQuestion.type === 'PROGRAMMING' || currentQuestion.question_type === 'PROGRAMMING' ? <div ref={problemContainerRef} className={styles.programmingQuestion} style={{"--problem-width": `${problemWidth}%`}}>
                   {}
                   <div className={styles.problemPanel}>
                     <div className={styles.problemContent}>
@@ -921,7 +945,7 @@ function AssessmentTake() {
                       <div className={styles.problemDescription}>
                         <h4 className={styles.sectionTitle}>Description</h4>
                         <div className={styles.descriptionContent} dangerouslySetInnerHTML={{
-                    __html: currentQuestion.problem_statement || currentQuestion.description || currentQuestion.name || 'Question not available'
+                    __html: safeHtml(currentQuestion.problem_statement || currentQuestion.description || currentQuestion.name || 'Question not available')
                   }} />
                       </div>
 
@@ -930,13 +954,13 @@ function AssessmentTake() {
                           {currentQuestion.input_format && <div className={styles.formatBlock}>
                               <h4 className={styles.sectionTitle}>Input Format</h4>
                               <div className={styles.formatContent} dangerouslySetInnerHTML={{
-                      __html: currentQuestion.input_format
+                      __html: safeHtml(currentQuestion.input_format)
                     }} />
                             </div>}
                           {currentQuestion.output_format && <div className={styles.formatBlock}>
                               <h4 className={styles.sectionTitle}>Output Format</h4>
                               <div className={styles.formatContent} dangerouslySetInnerHTML={{
-                      __html: currentQuestion.output_format
+                      __html: safeHtml(currentQuestion.output_format)
                     }} />
                             </div>}
                         </div>}
@@ -945,7 +969,7 @@ function AssessmentTake() {
                       {currentQuestion.constraints && <div className={styles.constraintsSection}>
                           <h4 className={styles.sectionTitle}>Constraints</h4>
                           <div className={styles.constraintsContent} dangerouslySetInnerHTML={{
-                    __html: currentQuestion.constraints
+                    __html: safeHtml(currentQuestion.constraints)
                   }} />
                         </div>}
 
@@ -957,11 +981,11 @@ function AssessmentTake() {
                               <div className={styles.exampleIo}>
                                 <div className={styles.ioBlock}>
                                   <span className={styles.ioLabel}>Input:</span>
-                                  <pre className={styles.ioContent}>{example.input}</pre>
+                                  <pre tabIndex={0} className={styles.ioContent}>{example.input}</pre>
                                 </div>
                                 <div className={styles.ioBlock}>
                                   <span className={styles.ioLabel}>Output:</span>
-                                  <pre className={styles.ioContent}>{example.output}</pre>
+                                  <pre tabIndex={0} className={styles.ioContent}>{example.output}</pre>
                                 </div>
                               </div>
                               {example.explanation && <div className={styles.exampleExplanation}>
@@ -986,11 +1010,11 @@ function AssessmentTake() {
                                   <div className={styles.testCaseIo}>
                                     <div className={styles.ioBlock}>
                                       <span className={styles.ioLabel}>Input:</span>
-                                      <pre className={styles.ioContent}>{testCase.input || testCase.input_data}</pre>
+                                      <pre tabIndex={0} className={styles.ioContent}>{testCase.input || testCase.input_data}</pre>
                                     </div>
                                     <div className={styles.ioBlock}>
                                       <span className={styles.ioLabel}>Expected Output:</span>
-                                      <pre className={styles.ioContent}>{testCase.expected_output || testCase.output}</pre>
+                                      <pre tabIndex={0} className={styles.ioContent}>{testCase.expected_output || testCase.output}</pre>
                                     </div>
                                   </div>
                                 </div>)}
@@ -1009,16 +1033,13 @@ function AssessmentTake() {
                   </div>
 
                   {}
-                  <div className={styles.problemResizer} role="separator" tabIndex={0} aria-label="Resize problem panel" aria-orientation="vertical" aria-valuemin={25} aria-valuemax={55} aria-valuenow={problemWidth}
-                    onPointerDown={e => { resizingProblemRef.current = true; e.currentTarget.setPointerCapture(e.pointerId); }}
-                    onPointerMove={e => { if (!resizingProblemRef.current) return; const rect = e.currentTarget.parentElement.getBoundingClientRect(); setProblemWidth(Math.max(25, Math.min(55, (e.clientX - rect.left) / rect.width * 100))); }}
-                    onPointerUp={e => { resizingProblemRef.current = false; e.currentTarget.releasePointerCapture(e.pointerId); }} onPointerCancel={() => { resizingProblemRef.current = false; }}
-                    onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setProblemWidth(value => Math.max(25, Math.min(55, value + (e.key === 'ArrowRight' ? 2 : -2)))); } }} />
+                  <ResizeHandle containerRef={problemContainerRef} value={problemWidth} onChange={setProblemWidth} min={25} max={55} step={2} label="Resize problem panel" className={styles.problemResizer} />
                   <div className={styles.codeEditorWrapper}>
                     <CodeEditor key={`code-q-${currentQuestion.id}`} questionId={currentQuestion.id} disableCopyPaste={disableCopyPaste} initialCode={(() => {
                 const code = getQuestionAnswerValue(answers, currentQuestion.id);
                 return typeof code === 'string' ? code : currentQuestion.boilerplate_code || '';
               })()} initialLanguage={answers[`${currentQuestion.id}_lang`] || ''} allowedLanguages={currentQuestion.allowed_languages || []} codeTemplates={currentQuestion.code_templates || []} testCases={currentQuestion.test_cases || []} assessmentMode={true} assessmentMappingId={mappingId} assessmentSegmentId={currentSegment?.id} onCodeChange={(code, language) => {
+                if (exitingRef.current || segmentTimeoutFiredRef.current) return;
                 setAnswers(prev => {
                   const next = {
                     ...prev,
@@ -1040,18 +1061,10 @@ function AssessmentTake() {
                 }));
                 accumulateQuestionTime(currentQuestion.id);
                 const codeTimeMs = consumeQuestionTime(currentQuestion.id);
-                const response = await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/save-answer`, {
-                  method: 'POST',
-                  headers: await getAuthHeader(),
-                  body: JSON.stringify({
-                    question_id: currentQuestion.id,
-                    question_type: 'PROGRAMMING',
-                    answer: code,
-                    language,
-                    time_taken_ms: codeTimeMs
-                  })
+                await saveAnswer({
+                  question_id: currentQuestion.id, question_type: 'PROGRAMMING', answer: code,
+                  language, time_taken_ms: codeTimeMs
                 });
-                if (!response.ok) throw new Error('Unable to save code. Please retry.');
               }} onSubmit={async submissionData => {
                 setAnswers(prev => ({
                   ...prev,
@@ -1061,34 +1074,26 @@ function AssessmentTake() {
                 accumulateQuestionTime(currentQuestion.id);
                 const codeTimeMs = consumeQuestionTime(currentQuestion.id);
                 try {
-                  const response = await authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/submit-code`, {
+                  const response = await writes.enqueue(currentQuestion.id, () => authFetch(`${apiBaseUrl}/api/assessment/user/assessments/${mappingId}/submit-code`, {
                     method: 'POST',
-                    headers: await getAuthHeader(),
                     body: JSON.stringify({
                       question_id: currentQuestion.id,
                       code: submissionData.code,
                       language: submissionData.language,
                       time_taken_ms: codeTimeMs
                     })
-                  });
-                  if (response.ok) {
-                    const data = await response.json();
-                    const visiblePassed = data.test_cases_passed - (data.hidden_passed || 0);
-                    const visibleTotal = data.test_cases_total - (data.hidden_total || 0);
-                    toast.success(`Code submitted! ${data.test_cases_passed}/${data.test_cases_total} test cases passed`);
-                    return {
-                      success: true,
-                      testCasesPassed: data.test_cases_passed,
-                      testCasesTotal: data.test_cases_total,
-                      score: data.score,
-                      results: data.results,
-                      hiddenPassed: data.hidden_passed,
-                      hiddenTotal: data.hidden_total
-                    };
-                  } else {
-                    const errorData = await response.json().catch(() => ({}));
-                    toast.error(errorData.error || 'Failed to submit code');
-                  }
+                  }), false);
+                  const data = await response.json();
+                  toast.success(`Code submitted! ${data.test_cases_passed}/${data.test_cases_total} test cases passed`);
+                  return {
+                    success: true,
+                    testCasesPassed: data.test_cases_passed,
+                    testCasesTotal: data.test_cases_total,
+                    score: data.score,
+                    results: data.results,
+                    hiddenPassed: data.hidden_passed,
+                    hiddenTotal: data.hidden_total
+                  };
                 } catch (error) {
                   console.error('Code submission error:', error);
                   toast.error('Code submission error');
@@ -1100,7 +1105,7 @@ function AssessmentTake() {
                   </div>
                 </div> : <div className={styles.unknownQuestion}>
                   <div className={styles.questionText} dangerouslySetInnerHTML={{
-              __html: currentQuestion.description || currentQuestion.name || 'Question content not available'
+              __html: safeHtml(currentQuestion.description || currentQuestion.name || 'Question content not available')
             }} />
                 </div>}
             </div> : <div className={styles.noQuestion}>
@@ -1108,66 +1113,16 @@ function AssessmentTake() {
             </div>}
 
           {}
-          <div className={styles.navigationButtons}>
-            <Button variant="secondary" onClick={handlePrevious} disabled={!canGoBack}>
+          <div className={`${styles.navigationButtons} attempt-question-actions`}>
+            <Button variant="secondary" onClick={handlePrevious} aria-disabled={navigationPending || undefined} disabled={!canGoBack}>
               Previous
             </Button>
-            <Button variant="primary" onClick={handleNext}>
-              {isLastQuestion ? isLastSegment ? 'Submit Test' : 'Submit Segment' : 'Next'}
-            </Button>
+            {!isLastQuestion && <Button variant="primary" onClick={handleNext} aria-disabled={navigationPending || undefined}>Next</Button>}
           </div>
         </section>
 
         {}
-        {showQuestionNav && <aside className={`${styles.questionNav} ${showQuestionNav ? styles.questionNavVisible : ''}`}>
-            {}
-            {assessmentData?.segments && assessmentData.segments.length > 1 && <div className={styles.segmentsSection}>
-                <h3>Segments</h3>
-                <div className={styles.segmentsList}>
-                  {assessmentData.segments.map((segment, index) => {
-              const isCurrentSegment = index === currentSegmentIndex;
-              const isPastSegment = index < currentSegmentIndex;
-              const isFutureSegment = index > currentSegmentIndex;
-              const allowSegmentSwitch = isConfigFlagEnabled(assessmentData.allow_segment_switch, true);
-              const canSwitch = allowSegmentSwitch && !isCurrentSegment;
-              const segmentTitle = isCurrentSegment ? segment.name : !allowSegmentSwitch ? isFutureSegment ? 'Complete current segment first' : 'Segment navigation is disabled' : `Go to ${segment.name}`;
-              return <ActionButton key={segment.id} className={`${styles.segmentItem} ${isCurrentSegment ? styles.segmentItemCurrent : ''} ${isPastSegment ? styles.segmentItemCompleted : ''} ${isFutureSegment && !allowSegmentSwitch ? styles.segmentItemUpcoming : ''}`} onClick={() => canSwitch && handleSegmentSwitch(index)} disabled={!canSwitch} title={segmentTitle}>
-                        <span className={styles.segmentNumber}>{index + 1}</span>
-                        <span className={styles.segmentName}>{segment.name}</span>
-                        {isCurrentSegment && <span className={styles.segmentBadgeCurrent}>Current</span>}
-                        {isPastSegment && <svg className={styles.checkIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>}
-                      </ActionButton>;
-            })}
-                </div>
-              </div>}
-
-            <div className={styles.navHeader}>
-              <h3>Questions</h3>
-              <div className={styles.navStats}>
-                <span className={`${styles.stat} ${styles.statAnswered}`}>{getAnsweredCount()} answered</span>
-                <span className={styles.stat}>{questions.length - getAnsweredCount()} remaining</span>
-              </div>
-            </div>
-            <div className={styles.navGrid}>
-              {questions.map((q, index) => {
-            const status = getQuestionStatus(index);
-            return <ActionButton key={q.id || index} className={`${styles.navItem} ${status === 'current' ? styles.navItemCurrent : ''} ${status === 'answered' ? styles.navItemAnswered : ''} ${status === 'visited' ? styles.navItemVisited : ''}`} aria-label={`Question ${index + 1}, ${status}`} aria-current={index === currentQuestionIndex ? 'step' : undefined} onClick={() => handleJumpToQuestion(index)}>
-                    {index + 1}
-                  </ActionButton>;
-          })}
-            </div>
-            <div className={styles.navLegend}>
-              <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotCurrent}`}></span> Current</span>
-              <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotAnswered}`}></span> Answered</span>
-              <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotVisited}`}></span> Visited</span>
-              <span className={styles.legendItem}><span className={styles.dot}></span> Not visited</span>
-            </div>
-            <ActionButton className={styles.submitBtn} onClick={() => isLastSegment ? setShowSubmitModal(true) : setShowSegmentSubmitModal(true)}>
-              {isLastSegment ? 'Submit Test' : 'Submit Segment'}
-            </ActionButton>
-          </aside>}
+        {compactQuestionNav ? <Dialog id="assessment-question-navigation" open={showQuestionNav} title="Questions" onClose={() => setShowQuestionNav(false)}>{showQuestionNav && questionNavigation}</Dialog> : showQuestionNav && <aside id="assessment-question-navigation" aria-label="Assessment questions" className={`${styles.questionNav} ${showQuestionNav ? styles.questionNavVisible : ''}`}>{questionNavigation}</aside>}
       </div>
 
       {}
@@ -1187,7 +1142,11 @@ function AssessmentTake() {
 
       {}
 
-    <AssessmentDialogs views={{
+    {forcedReason ? <Dialog open title={forcedReason} dismissible={false} busy={submitting}
+      footer={submissionFailed && <ActionButton variant="primary" disabled={submitting} onClick={() => submitAssessment(true)}>Retry submission</ActionButton>}>
+      {submissionFailed ? <p role="alert">Submission failed. Check your connection and retry. Your answers remain locked.</p>
+        : <p role="status">Submitting your assessment. Please keep this window open.</p>}
+    </Dialog> : <AssessmentDialogs views={{
       entry: !testEntered,
       fullscreenRequired: testEntered && showFullscreenRequiredModal && !showTabSwitchModal && assessmentData?.proctoring?.full_screen_mandatory,
       fullscreenExit: testEntered && showFullscreenExitModal && !showTabSwitchModal && !showFullscreenRequiredModal,
@@ -1196,16 +1155,11 @@ function AssessmentTake() {
       segmentEnd: testEntered && showSegmentEndModal && !showTabSwitchModal && !showFullscreenRequiredModal,
       closeWarning: testEntered && showCloseWarning && !showTabSwitchModal && !showFullscreenRequiredModal,
       tabSwitch: testEntered && showTabSwitchModal
-    }} total={questions.length} answered={getAnsweredCount()} time={formatTime(timeRemaining)} segmentName={currentSegment?.name} allowSegmentSwitch={isConfigFlagEnabled(assessmentData?.allow_segment_switch, true)} switchCount={tabSwitchCount} switchLimit={assessmentData?.proctoring?.max_tab_switch_allowed ?? -1} limitExceeded={isTabLimitExceeded} countdown={tabSwitchCountdown} busy={submitting} onEnterTest={async () => {
+    }} total={questions.length} answered={answeredCount} multipleSegments={assessmentData.segments?.length > 1} time={formatTime(timeRemaining)} segmentName={currentSegment?.name} allowSegmentSwitch={isConfigFlagEnabled(assessmentData?.allow_segment_switch, true)} switchCount={tabSwitchCount} switchLimit={assessmentData?.proctoring?.max_tab_switch_allowed ?? -1} limitExceeded={isTabLimitExceeded} countdown={tabSwitchCountdown} busy={submitting} onEnterTest={async () => {
       if (isConfigFlagEnabled(assessmentData?.proctoring?.full_screen_mandatory, false)) {
-        await document.documentElement.requestFullscreen();
-        setIsFullScreen(true);
+        await enterFullScreen();
       }
       setTestEntered(true);
-    }} onEnterFullscreen={enterFullScreen} onStayFullscreen={handleCancelExitFullscreen} onExitFullscreen={handleConfirmExitFullscreen} onCloseSubmit={() => setShowSubmitModal(false)} onSubmit={() => submitAssessment(false)} onCloseSegmentSubmit={() => setShowSegmentSubmitModal(false)} onSubmitSegment={async () => {
-      setShowSegmentSubmitModal(false);
-      await saveCurrentProgress();
-      await handleMoveToNextSegment();
-    }} onNextSegment={handleMoveToNextSegment} onContinueWindow={() => setShowCloseWarning(false)} onRetrySubmit={() => submitAssessment(true)} onContinueAfterSwitch={() => setShowTabSwitchModal(false)} /></PageContent>;
+    }} onEnterFullscreen={enterFullScreen} onStayFullscreen={handleCancelExitFullscreen} onExitFullscreen={handleConfirmExitFullscreen} onCloseSubmit={() => setShowSubmitModal(false)} onSubmit={() => submitAssessment(false)} onCloseSegmentSubmit={() => setShowSegmentSubmitModal(false)} onSubmitSegment={handleMoveToNextSegment} onNextSegment={handleMoveToNextSegment} onContinueWindow={() => setShowCloseWarning(false)} onRetrySubmit={() => submitAssessment(true)} onContinueAfterSwitch={() => setShowTabSwitchModal(false)} />}</PageContent>;
 }
 export default AssessmentTake;

@@ -1,0 +1,85 @@
+.mailer-editor h3 { margin: 1.5rem 0 .8rem; padding-bottom: .55rem; border-bottom: 1px solid var(--border-color, #dce1e9); font-size: 1.05rem; }
+.mailer-editor h3:first-child { margin-top: 0; }
+.mailer-editor .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1rem; }
+.mailer-editor .form-group { min-width: 0; }
+.mailer-editor .code-textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: monospace; line-height: 1.5; }
+.mailer-editor .form-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+@media (max-width: 600px) { .mailer-editor .form-row { grid-template-columns: 1fr; } }
+.cz-page[data-view='MailerTemplates'] .mailer-filters-section {
+  padding: .875rem;
+  border-bottom: 1px solid var(--border-color);
+}
+.cz-page[data-view='MailerTemplates'] .mailer-filters > :has(.mailer-search-input) {
+  flex: 2 1 16rem;
+}
+.cz-page[data-view='MailerTemplates'] .actions-cell .action-buttons {
+  flex-wrap: wrap;
+}
+.cz-page[data-view='MailerTemplateDetail'] .mailer-record-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .625rem;
+}
+.cz-page[data-view='MailerTemplateDetail'] .mailer-record-header > button {
+  margin-inline-start: auto;
+}
+.cz-page[data-view='MailerTemplateDetail'] .mailer-detail-view-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.cz-page[data-view='MailerTemplateDetail'] :is(.mailer-message, .mailer-metadata, .mailer-variables) {
+  min-width: 0;
+}
+.cz-page[data-view='MailerTemplateDetail'] .mailer-metadata {
+  overflow-wrap: anywhere;
+}
+.cz-page[data-view='MailerTemplateDetail'] .view-section {
+  padding-block-end: .875rem;
+  margin-block-end: 0;
+}
+.cz-page[data-view='MailerTemplateDetail'] .mailer-variables {
+  padding: .875rem;
+  align-self: start;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+.cz-page[data-view='MailerTemplateDetail'] .template-preview-code {
+  overflow: auto;
+  max-width: 100%;
+  max-height: 24rem;
+}
+.cz-page[data-view='MailerTemplateDetail'] .view-stats {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+}
+.mailer-editor .mailer-message-editor {
+  display: grid;
+  min-width: 0;
+  gap: .875rem;
+}
+.mailer-editor .mailer-editor-variables {
+  align-self: start;
+  min-width: 0;
+  padding: .875rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+.mailer-editor .mailer-editor-body {
+  min-width: 0;
+}
+@media (min-width: 1080px) {
+  .cz-page[data-view='MailerTemplateDetail'] .mailer-detail-view-card:has(.mailer-variables) {
+    grid-template-columns: minmax(0, 3fr) minmax(12rem, 1fr);
+  }
+  .cz-page[data-view='MailerTemplateDetail'] .mailer-variables {
+    grid-area: 2 / 2;
+  }
+  .cz-page[data-view='MailerTemplateDetail'] .mailer-metadata {
+    grid-column: 1 / -1;
+  }
+  .mailer-editor .mailer-message-editor {
+    grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.5fr);
+  }
+}

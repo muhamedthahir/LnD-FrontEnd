@@ -1,8 +1,9 @@
 import { configureStore } from '@reduxjs/toolkit'
-import masterDataReducer from './masterDataSlice'
-import dashboardReducer from './dashboardSlice'
+import masterDataReducer from './masterDataSlice.js'
+import dashboardReducer from './dashboardSlice.js'
 
-export const store = configureStore({
+// Each authenticated workspace owns its store, including all in-flight thunk dispatches.
+export const createSessionStore = () => configureStore({
   reducer: {
     masterData: masterDataReducer,
     dashboard: dashboardReducer
@@ -10,6 +11,4 @@ export const store = configureStore({
   // Enable Redux DevTools in development
   devTools: process.env.NODE_ENV !== 'production'
 })
-
-export default store
 

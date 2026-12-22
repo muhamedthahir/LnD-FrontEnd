@@ -1,5 +1,8 @@
+import "../assessmentAdmin.css";
+import useOwnInstitution from '../../useOwnInstitution';
+import { DialogLayer, DialogSurface } from '../../../../design/Dialog';
 import { PageContent, ActionButton, Panel, FieldGroup, FieldRow, Toolbar } from "../../../../design/Primitives";
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useApi } from '../../../../contexts/ApiContext';
 import { API_ENDPOINTS } from "../../../../constants/constants.js";
@@ -8,7 +11,19 @@ import Button from '../../../../components/Button/Button';
 import Table from '../../../../components/Table/Table';
 import ConfirmModal from '../../../../components/ConfirmModal/ConfirmModal';
 import Pagination from '../../../../components/Pagination/Pagination';
+import { InvitationControls, useInvitationDelivery } from '../../../../components/AssessmentInvitationControls';
+function participantLabel(mapping) {
+  return [mapping.user_name, mapping.user_email, `User #${mapping.user_id}`].filter(Boolean).join(' · ');
+}
+
+function attemptScore(mapping) {
+  if (!['COMPLETED', 'SUBMITTED', 'DISQUALIFIED'].includes(mapping.status) ||
+      mapping.percentage_score == null || mapping.percentage_score === '') return 'Ungraded';
+  return `${mapping.percentage_score}%`;
+}
+
 function AssessmentUserMapping() {
+  const ownInstitution = useOwnInstitution();
   const {
     adminId
   } = useParams();
@@ -22,7 +37,8 @@ function AssessmentUserMapping() {
   const [loading, setLoading] = useState(true);
   const [candidateType, setCandidateType] = useState('group');
   const [colleges, setColleges] = useState([]);
-  const [selectedCollege, setSelectedCollege] = useState('');
+  const [collegeChoice, setSelectedCollege] = useState('');
+  const selectedCollege = ownInstitution ?? collegeChoice;
   const [availableGroups, setAvailableGroups] = useState([]);
   const [groupSearch, setGroupSearch] = useState('');
   const [selectedGroups, setSelectedGroups] = useState([]);
@@ -53,7 +69,24 @@ function AssessmentUserMapping() {
     minutes: 5
   });
   const [extendLoading, setExtendLoading] = useState(false);
-  const timingMode = configData?.timing_config?.timing_mode || 'OVERALL';
+  const [configError, setConfigError] = useState(false);
+  const [mappingError, setMappingError] = useState(false);
+  const [statusTotals, setStatusTotals] = useState(null);
+  const [candidateState, setCandidateState] = useState('idle');
+  const [candidateRevision, setCandidateRevision] = useState(0);
+  const [userPage, setUserPage] = useState(1);
+  const [userTotal, setUserTotal] = useState(0);
+  const [candidateError, setCandidateError] = useState('');
+  const [retryMembers, setRetryMembers] = useState({});
+  const [exporting, setExporting] = useState(false);
+  const [extendError, setExtendError] = useState('');
+  const mappingRequest = useRef(0);
+  const candidateRequest = useRef(0);
+  const addingLock = useRef(false);
+  const headingRef = useRef(null);
+  const addTriggerRef = useRef(null);
+  const timingMode = configData?.timing_config?.timing_mode;
+  const timingReady = ['OVERALL', 'SEGMENT_WISE', 'BOTH'].includes(timingMode);
   const getExtendTimeLabel = () => {
     if (timingMode === 'SEGMENT_WISE') return 'Extend segment time';
     if (timingMode === 'BOTH') return 'Extend overall & segment time';
@@ -72,142 +105,145 @@ function AssessmentUserMapping() {
     'Content-Type': 'application/json',
     'Authorization': `Bearer ${accessToken || localStorage.getItem('accessToken')}`
   });
-  const fetchConfig = useCallback(async () => {
+  const fetchConfig = useCallback(async signal => {
+    setConfigData(null);
+    setConfigError(false);
     if (!apiBaseUrl || !adminId) return;
-    const configRes = await fetch(`${apiBaseUrl}/api/assessment/administrators/${adminId}`, {
-      headers: getAuthHeader()
-    });
-    if (configRes.ok) {
-      const data = await configRes.json();
-      setConfigData(data);
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/assessment/administrators/${adminId}`, { headers: getAuthHeader(), signal });
+      if (!response.ok) throw new Error('Unable to load configuration');
+      const data = await response.json();
+      if (!signal?.aborted) setConfigData(data);
+    } catch (error) {
+      if (error.name !== 'AbortError') setConfigError(true);
     }
   }, [apiBaseUrl, adminId, accessToken]);
   const fetchMappings = useCallback(async () => {
-    if (!apiBaseUrl || !adminId) {
-      setLoading(false);
-      return;
-    }
+    const request = ++mappingRequest.current;
+    if (!apiBaseUrl || !adminId) return;
+    setLoading(true);
+    setMappingError(false);
     try {
-      const params = new URLSearchParams({
-        page: String(mappingsPage),
-        pageSize: String(mappingsPageSize)
-      });
-      if (debouncedMappedUserSearch.trim()) {
-        params.set('search', debouncedMappedUserSearch.trim());
-      }
-      if (statusFilter !== 'all') {
-        params.set('status', statusFilter);
-      }
-      const mappingsRes = await fetch(`${apiBaseUrl}/api/assessment/administrators/${adminId}/users?${params}`, {
-        headers: getAuthHeader()
-      });
-      if (mappingsRes.ok) {
-        const data = await mappingsRes.json();
-        const mappings = data.mappings || (Array.isArray(data) ? data : []);
-        setUserMappings(mappings);
-        setMappingsTotal(data.total ?? mappings.length);
-      } else {
-        const errorData = await mappingsRes.json().catch(() => ({}));
-        console.error('Error fetching mappings:', errorData);
-        toast.error(`Failed to load user mappings: ${errorData.error || 'Unknown error'}`);
-        setUserMappings([]);
-        setMappingsTotal(0);
-      }
-    } catch (error) {
-      console.error('Error fetching mappings:', error);
-      toast.error('Failed to load user mappings');
+      const params = new URLSearchParams({ page: String(mappingsPage), pageSize: String(mappingsPageSize) });
+      if (debouncedMappedUserSearch.trim()) params.set('search', debouncedMappedUserSearch.trim());
+      if (statusFilter !== 'all') params.set('status', statusFilter);
+      const response = await fetch(`${apiBaseUrl}/api/assessment/administrators/${adminId}/users?${params}`, { headers: getAuthHeader() });
+      if (!response.ok) throw new Error('Unable to load users');
+      const data = await response.json();
+      if (request !== mappingRequest.current) return;
+      setUserMappings(data.mappings || []);
+      setStatusTotals(data.totals || null);
+      setMappingsTotal(data.total ?? 0);
+      if (data.page && data.page !== mappingsPage) setMappingsPage(data.page);
+    } catch {
+      if (request !== mappingRequest.current) return;
+      setUserMappings([]);
+      setMappingsTotal(0);
+      setStatusTotals(null);
+      setMappingError(true);
     } finally {
-      setLoading(false);
+      if (request === mappingRequest.current) setLoading(false);
     }
   }, [apiBaseUrl, adminId, accessToken, mappingsPage, mappingsPageSize, debouncedMappedUserSearch, statusFilter]);
-  const fetchData = useCallback(async () => {
-    if (!apiBaseUrl || !adminId) return;
-    try {
-      setLoading(true);
-      await Promise.all([fetchConfig(), fetchMappings()]);
-    } catch (error) {
-      console.error('Error fetching data:', error);
-      toast.error('Failed to load data');
-    } finally {
-      setLoading(false);
-    }
-  }, [apiBaseUrl, adminId, fetchConfig, fetchMappings]);
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  const fetchData = () => setRefreshRevision(value => value + 1);
   useEffect(() => {
-    fetchColleges();
-    fetchConfig();
+    const controller = new AbortController();
+    fetchConfig(controller.signal);
+    return () => controller.abort();
   }, [fetchConfig]);
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedMappedUserSearch(mappedUserSearch), 300);
+    const timer = setTimeout(() => {
+      setMappingsPage(1);
+      setDebouncedMappedUserSearch(mappedUserSearch);
+    }, 300);
     return () => clearTimeout(timer);
   }, [mappedUserSearch]);
   useEffect(() => {
-    setMappingsPage(1);
-  }, [debouncedMappedUserSearch, statusFilter]);
-  useEffect(() => {
     fetchMappings();
-  }, [fetchMappings]);
+    return () => { mappingRequest.current += 1; };
+  }, [fetchMappings, refreshRevision]);
+  const invitationDelivery = useInvitationDelivery({ apiBaseUrl, accessToken, adminId, fetchMappings, userMappings });
   useEffect(() => {
-    if (selectedCollege && candidateType === 'group') {
-      fetchGroupsForCollege();
-    }
-  }, [selectedCollege, candidateType, groupDegree, groupDepartment, groupYear]);
+    if (!showAddSection || ownInstitution !== null) return;
+    const controller = new AbortController();
+    fetch(`${apiBaseUrl}${API_ENDPOINTS.INSTITUTIONS.ALL}`, { headers: getAuthHeader(), signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then(data => setColleges((data.institutions || []).map(inst => typeof inst === 'string' ? inst : inst.name)))
+      .catch(error => { if (error.name !== 'AbortError') toast.error('Unable to load institutions. Reopen Add Users to retry.'); });
+    return () => controller.abort();
+  }, [showAddSection, ownInstitution, apiBaseUrl, accessToken]);
   useEffect(() => {
-    if (selectedCollege && candidateType === 'individual') {
-      fetchUsersForCollege();
-    }
-  }, [selectedCollege, candidateType]);
-  const fetchColleges = async () => {
-    try {
-      const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.INSTITUTIONS.ALL}`, {
-        headers: getAuthHeader()
-      });
-      if (response.ok) {
+    setSelectedGroups([]);
+    setSelectedUsers([]);
+    setRetryMembers({});
+    setGroupSearch('');
+    setUserSearch('');
+    setGroupDegree('');
+    setGroupDepartment('');
+    setGroupYear('');
+    setUserPage(1);
+    setCandidateError('');
+  }, [selectedCollege, adminId]);
+  useEffect(() => {
+    const request = ++candidateRequest.current;
+    const controller = new AbortController();
+    setAvailableGroups([]);
+    setAvailableUsers([]);
+    setUserTotal(0);
+    setCandidateState(selectedCollege && showAddSection ? 'loading' : 'idle');
+    if (!showAddSection || !selectedCollege) return;
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ college: selectedCollege });
+        let path = API_ENDPOINTS.GROUPS.LIST;
+        if (candidateType === 'individual') {
+          path = `/api/assessment/administrators/${adminId}/eligible-students`;
+          params.set('search', userSearch);
+          params.set('page', String(userPage));
+        }
+        const response = await fetch(`${apiBaseUrl}${path}?${params}`, { headers: getAuthHeader(), signal: controller.signal });
+        if (!response.ok) throw new Error();
         const data = await response.json();
-        setColleges((data.institutions || []).map(inst => typeof inst === 'string' ? inst : inst.name));
+        if (request !== candidateRequest.current) return;
+        if (candidateType === 'group') setAvailableGroups(data.groups || []);
+        else {
+          setAvailableUsers(data.users || []);
+          setUserTotal(data.total || 0);
+        }
+        setCandidateState('ready');
+      } catch (error) {
+        if (error.name !== 'AbortError' && request === candidateRequest.current) setCandidateState('error');
       }
-    } catch (error) {
-      console.error('Error fetching colleges:', error);
-    }
+    }, candidateType === 'individual' ? 250 : 0);
+    return () => { clearTimeout(timer); controller.abort(); candidateRequest.current += 1; };
+  }, [showAddSection, selectedCollege, candidateType, userSearch, userPage, apiBaseUrl, accessToken, adminId, candidateRevision]);
+  const resetDraft = () => {
+    setSelectedGroups([]);
+    setSelectedUsers([]);
+    setSelectedCollege('');
+    setGroupSearch('');
+    setUserSearch('');
+    setGroupDegree('');
+    setGroupDepartment('');
+    setGroupYear('');
+    setUserPage(1);
+    setRetryMembers({});
+    setCandidateError('');
   };
-  const fetchGroupsForCollege = async () => {
-    try {
-      const params = new URLSearchParams({
-        college: selectedCollege,
-        ...(groupDegree && {
-          degree: groupDegree
-        }),
-        ...(groupDepartment && {
-          department: groupDepartment
-        }),
-        ...(groupYear && {
-          year: groupYear
-        })
-      });
-      const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.GROUPS.LIST}?${params}`, {
-        headers: getAuthHeader()
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setAvailableGroups(data.groups || []);
-      }
-    } catch (error) {
-      console.error('Error fetching groups:', error);
-    }
+  const closeAdd = () => {
+    if (addingLock.current) return;
+    resetDraft();
+    setShowAddSection(false);
+    requestAnimationFrame(() => addTriggerRef.current?.focus());
   };
-  const fetchUsersForCollege = async () => {
-    try {
-      const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.USERS.LIST}?college=${encodeURIComponent(selectedCollege)}&limit=1000`, {
-        headers: getAuthHeader()
-      });
-      if (response.ok) {
-        const data = await response.json();
-        const students = (data.users || []).filter(u => u.role === 'student');
-        const existingUserIds = userMappings.map(m => m.user_id);
-        setAvailableUsers(students.filter(u => !existingUserIds.includes(u.id)));
-      }
-    } catch (error) {
-      console.error('Error fetching users:', error);
-    }
+  const openAdd = () => {
+    resetDraft();
+    setShowAddSection(true);
+    requestAnimationFrame(() => headingRef.current?.focus());
   };
   const handleAddGroup = groupId => {
     if (!selectedGroups.includes(groupId)) {
@@ -228,120 +264,83 @@ function AssessmentUserMapping() {
     setSelectedUsers(prev => prev.filter(u => u.id !== userId));
   };
   const handleInviteUsers = async () => {
-    let userIdsToInvite = [];
-    if (candidateType === 'group') {
-      if (selectedGroups.length === 0) {
-        toast.warning('Please select at least one group');
-        return;
-      }
-      setAddingUsers(true);
-      try {
-        for (const groupId of selectedGroups) {
-          const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.GROUPS.GET(groupId)}`, {
-            headers: getAuthHeader()
-          });
-          if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            console.error(`Error fetching group ${groupId}:`, errorData);
-            toast.error(`Error fetching group ${groupId}: ${errorData.error || 'Failed to fetch group'}`);
-            continue;
-          }
-          const data = await response.json();
-          console.log(`Group ${groupId} data:`, data);
-          const members = data.members || [];
-          console.log(`Group ${groupId} members:`, members);
-          if (members.length === 0) {
-            toast.warning(`Group ${groupId} has no members`);
-            continue;
-          }
-          const memberIds = members.map(m => {
-            const id = m.id || m.user_id;
-            if (!id) {
-              console.warn('Member without ID:', m);
-            }
-            return id;
-          }).filter(id => id !== undefined && id !== null);
-          console.log(`Group ${groupId} member IDs:`, memberIds);
-          userIdsToInvite.push(...memberIds);
-        }
-        userIdsToInvite = [...new Set(userIdsToInvite)];
-        console.log('Total unique user IDs to invite:', userIdsToInvite.length, userIdsToInvite);
-        if (userIdsToInvite.length === 0) {
-          toast.error('No valid user IDs found in selected groups');
-          setAddingUsers(false);
-          return;
-        }
-      } catch (error) {
-        console.error('Error fetching group members:', error);
-        toast.error(`Error fetching group members: ${error.message}`);
-        setAddingUsers(false);
-        return;
-      }
-    } else {
-      if (selectedUsers.length === 0) {
-        toast.warning('Please select at least one user');
-        return;
-      }
-      userIdsToInvite = selectedUsers.map(u => u.id);
-    }
-    if (userIdsToInvite.length === 0) {
-      toast.warning('No users to invite');
-      setAddingUsers(false);
-      return;
-    }
+    if (addingLock.current || !selectedCollege || candidateState === 'loading') return;
+    addingLock.current = true;
+    setAddingUsers(true);
+    setCandidateError('');
+    const groups = {};
+    const groupErrors = {};
+    let userIds = [];
     try {
-      console.log('Inviting users:', {
-        administrator_id: parseInt(adminId),
-        user_ids: userIdsToInvite,
-        count: userIdsToInvite.length
-      });
-      const response = await fetch(`${apiBaseUrl}/api/assessment/administrators/invite`, {
-        method: 'POST',
-        headers: getAuthHeader(),
-        body: JSON.stringify({
-          administrator_id: parseInt(adminId),
-          user_ids: userIdsToInvite
-        })
-      });
-      const responseData = await response.json();
-      console.log('Invite API response:', responseData);
-      if (!response.ok) {
-        const errorMessage = responseData.error || responseData.message || 'Failed to add users';
-        toast.error(`Error: ${errorMessage}`);
-        console.error('API Error:', responseData);
-        return;
-      }
-      const successCount = responseData.result?.success?.length || 0;
-      const failedCount = responseData.result?.failed?.length || 0;
-      console.log(`Invite results: ${successCount} success, ${failedCount} failed`);
-      if (successCount === 0 && failedCount > 0) {
-        toast.error(`Failed to add users. All ${failedCount} attempts failed.`);
-        console.error('Failed user details:', responseData.result?.failed);
-      } else if (failedCount > 0) {
-        toast.warning(`${successCount} user(s) added successfully, ${failedCount} failed`);
-        console.warn('Failed user details:', responseData.result?.failed);
+      if (candidateType === 'group') {
+        for (const groupId of selectedGroups) {
+          if (retryMembers[groupId]) {
+            groups[groupId] = retryMembers[groupId];
+            continue;
+          }
+          try {
+            if (!availableGroups.some(group => group.id === groupId && group.college_name === selectedCollege)) {
+              throw new Error('Group is outside the selected institution');
+            }
+            const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.GROUPS.GET(groupId)}`, { headers: getAuthHeader() });
+            if (!response.ok) throw new Error('Unable to load group');
+            const data = await response.json();
+            if (data.group?.college_name !== selectedCollege) throw new Error('Group is outside the selected institution');
+            groups[groupId] = (data.members || []).map(member => member.id ?? member.user_id).filter(Boolean);
+            if (!groups[groupId].length) throw new Error('No members in this group');
+          } catch (error) {
+            groupErrors[groupId] = error.message;
+          }
+        }
+        userIds = [...new Set(Object.values(groups).flat())];
       } else {
-        toast.success(`${successCount} user(s) added successfully!`);
+        userIds = selectedUsers.filter(user => user.college_name === selectedCollege).map(user => user.id);
       }
-      setShowAddSection(false);
-      setSelectedGroups([]);
-      setSelectedUsers([]);
-      setSelectedCollege('');
-      setGroupSearch('');
-      setUserSearch('');
-      setTimeout(() => {
-        console.log('Refreshing user mappings...');
-        fetchData();
-      }, 1000);
+      let result = { success: [], skipped: [], failed: [] };
+      if (userIds.length) {
+        const response = await fetch(`${apiBaseUrl}/api/assessment/administrators/invite`, {
+          method: 'POST', headers: getAuthHeader(),
+          body: JSON.stringify({ administrator_id: Number(adminId), user_ids: userIds, college: selectedCollege })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Failed to add users');
+        result = data.result;
+      }
+      const failedIds = new Set((result.failed || []).map(item => String(item.user_id)));
+      const failedGroups = {};
+      for (const groupId of selectedGroups) {
+        if (groupErrors[groupId]) continue;
+        const failed = (groups[groupId] || []).filter(id => failedIds.has(String(id)));
+        if (failed.length) failedGroups[groupId] = failed;
+      }
+      const unresolved = Object.keys(groupErrors).length || failedIds.size;
+      const summary = `${result.success.length} added, ${result.skipped?.length || 0} already registered, ${failedIds.size} failed`;
+      if (unresolved) {
+        const failedGroupNames = Object.entries(groupErrors).map(([id, reason]) => `${availableGroups.find(group => String(group.id) === id)?.name || 'Group ' + id}: ${reason}`);
+        const reasons = [...new Set((result.failed || []).map(item => item.error))];
+        setCandidateError([summary, ...failedGroupNames, ...reasons].join('. '));
+        setSelectedGroups(previous => previous.filter(id => groupErrors[id] || failedGroups[id]));
+        setRetryMembers(failedGroups);
+        setSelectedUsers(previous => previous.filter(user => failedIds.has(String(user.id))));
+        toast.warning(summary);
+      } else {
+        toast.success(summary);
+        resetDraft();
+        setShowAddSection(false);
+        requestAnimationFrame(() => addTriggerRef.current?.focus());
+      }
+      fetchData();
+      setCandidateRevision(value => value + 1);
     } catch (error) {
-      console.error('Error adding users:', error);
-      toast.error(`Failed to add users: ${error.message || 'Unknown error'}`);
+      setCandidateError(error.message || 'Unable to add participants. Retry the remaining selection.');
     } finally {
+      addingLock.current = false;
       setAddingUsers(false);
     }
   };
   const handleDownloadReport = async () => {
-    if (!adminId) return;
+    if (!adminId || exporting) return;
+    setExporting(true);
     try {
       const response = await fetch(`${apiBaseUrl}${API_ENDPOINTS.ASSESSMENTS.ADMIN_REPORT(adminId)}`, {
         headers: {
@@ -365,124 +364,77 @@ function AssessmentUserMapping() {
     } catch (error) {
       console.error('Error downloading report:', error);
       toast.error('Failed to download report');
+    } finally {
+      setExporting(false);
     }
   };
-  const removeUserMapping = async mappingId => {
-    try {
-      const response = await fetch(`${apiBaseUrl}/api/assessment/user-mappings/${mappingId}`, {
-        method: 'DELETE',
-        headers: getAuthHeader()
-      });
-      if (!response.ok) throw new Error('Failed to remove user');
-      toast.success('User removed!');
-      fetchData();
-    } catch (error) {
-      console.error('Error removing user:', error);
-      toast.error('Failed to remove user');
+  const removeAttempt = async mappingId => {
+    const response = await fetch(`${apiBaseUrl}/api/assessment/user-mappings/${mappingId}`, {
+      method: 'DELETE',
+      headers: getAuthHeader()
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => null);
+      throw new Error(error?.error || error?.message || 'Failed to remove attempt.');
     }
-  };
-  const sendAllInvitations = async () => {
-    try {
-      const response = await fetch(`${apiBaseUrl}/api/assessment/administrators/${adminId}/send-all-invitations`, {
-        method: 'POST',
-        headers: getAuthHeader()
-      });
-      if (!response.ok) throw new Error('Failed to send invitations');
-      const data = await response.json();
-      toast.success(`Invitations sent to ${data.count} users!`);
-      fetchData();
-    } catch (error) {
-      console.error('Error sending invitations:', error);
-      toast.error('Failed to send invitations');
-    }
+    toast.success('Attempt removed.');
+    fetchData();
   };
   const refreshAttemptForAll = async () => {
-    try {
-      const response = await fetch(`${apiBaseUrl}/api/assessment/administrators/${adminId}/allow-reattempt-all`, {
-        method: 'POST',
-        headers: getAuthHeader()
-      });
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.error || 'Failed to refresh attempts for all users');
-      }
-      const data = await response.json();
-      toast.success(data.message || `Created ${data.created} new attempt(s).`);
-      fetchData();
-    } catch (error) {
-      console.error('Error refreshing attempts for all:', error);
-      toast.error(error.message || 'Failed to refresh attempts for all users');
+    const response = await fetch(`${apiBaseUrl}/api/assessment/administrators/${adminId}/allow-reattempt-all`, {
+      method: 'POST',
+      headers: getAuthHeader()
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || 'Failed to refresh attempts for all users');
     }
+    const data = await response.json();
+    toast.success(data.message || `Created ${data.created} new attempt(s).`);
+    fetchData();
   };
   const regradeSavedCode = async () => {
-    try {
-      const response = await fetch(`${apiBaseUrl}/api/assessment/administrators/${adminId}/regrade-saved-code`, {
-        method: 'POST',
-        headers: getAuthHeader()
-      });
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.error || 'Failed to regrade saved code');
-      }
-      const data = await response.json();
-      toast.success(data.message || `Graded ${data.drafts_graded} saved submission(s).`);
-      fetchData();
-    } catch (error) {
-      console.error('Error regrading saved code:', error);
-      toast.error(error.message || 'Failed to regrade saved code');
+    const response = await fetch(`${apiBaseUrl}/api/assessment/administrators/${adminId}/regrade-saved-code`, {
+      method: 'POST',
+      headers: getAuthHeader()
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || 'Failed to regrade saved code');
     }
-  };
-  const handleSendInvitation = async mappingId => {
-    try {
-      const response = await fetch(`${apiBaseUrl}/api/assessment/user-mappings/${mappingId}/send-invitation`, {
-        method: 'POST',
-        headers: getAuthHeader()
-      });
-      if (!response.ok) throw new Error('Failed to send invitation');
-      toast.success('Invitation sent!');
-      fetchData();
-    } catch (error) {
-      console.error('Error sending invitation:', error);
-      toast.error('Failed to send invitation');
-    }
+    const data = await response.json();
+    toast.success(data.message || `Graded ${data.drafts_graded} saved submission(s).`);
+    fetchData();
   };
   const allowReattempt = async mapping => {
-    try {
-      const response = await fetch(`${apiBaseUrl}/api/assessment/user-mappings/${mapping.id}/allow-reattempt`, {
-        method: 'POST',
-        headers: getAuthHeader()
-      });
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to allow reattempt');
-      }
-      const data = await response.json();
-      toast.success(`Reattempt allowed! New attempt #${data.attempt_number} created.`);
-      fetchData();
-    } catch (error) {
-      console.error('Error allowing reattempt:', error);
-      toast.error(error.message || 'Failed to allow reattempt');
+    const response = await fetch(`${apiBaseUrl}/api/assessment/user-mappings/${mapping.id}/allow-reattempt`, {
+      method: 'POST',
+      headers: getAuthHeader()
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || 'Failed to allow reattempt');
     }
+    const data = await response.json();
+    toast.success(`Reattempt allowed! New attempt #${data.attempt_number} created.`);
+    fetchData();
   };
   const refreshViolation = async mapping => {
-    try {
-      const response = await fetch(`${apiBaseUrl}/api/assessment/user-mappings/${mapping.id}/refresh-violation`, {
-        method: 'POST',
-        headers: getAuthHeader()
-      });
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to refresh violation');
-      }
-      const data = await response.json();
-      toast.success(`Violation refreshed! User can now continue (Refresh count: ${data.refresh_violation_count})`);
-      fetchData();
-    } catch (error) {
-      console.error('Error refreshing violation:', error);
-      toast.error(error.message || 'Failed to refresh violation');
+    const response = await fetch(`${apiBaseUrl}/api/assessment/user-mappings/${mapping.id}/refresh-violation`, {
+      method: 'POST',
+      headers: getAuthHeader()
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || 'Failed to refresh violation');
     }
+    const data = await response.json();
+    toast.success(`Violation refreshed! User can now continue (Refresh count: ${data.refresh_violation_count})`);
+    fetchData();
   };
   const openExtendModal = mapping => {
+    if (!timingReady) return;
+    setExtendError('');
     setExtendModal({
       isOpen: true,
       mapping,
@@ -504,10 +456,11 @@ function AssessmentUserMapping() {
     } = extendModal;
     if (!mapping) return;
     const parsedMinutes = Number(minutes);
-    if (!Number.isFinite(parsedMinutes) || parsedMinutes <= 0 || parsedMinutes > 180) {
-      toast.error('Enter a valid duration between 1 and 180 minutes');
+    if (!timingReady || !Number.isInteger(parsedMinutes) || parsedMinutes < 1 || parsedMinutes > 180) {
+      setExtendError('Enter a whole number between 1 and 180 minutes');
       return;
     }
+    setExtendError('');
     setExtendLoading(true);
     try {
       const response = await fetch(`${apiBaseUrl}/api/assessment/user-mappings/${mapping.id}/extend-time`, {
@@ -528,10 +481,10 @@ function AssessmentUserMapping() {
         mapping: null,
         minutes: 5
       });
-      fetchData();
+      fetchMappings();
     } catch (error) {
       console.error('Error extending time:', error);
-      toast.error(error.message || 'Failed to extend time');
+      setExtendError(error.message || 'Failed to extend time');
     } finally {
       setExtendLoading(false);
     }
@@ -559,21 +512,16 @@ function AssessmentUserMapping() {
       } else if (confirmModal.type === 'refresh') {
         await refreshViolation(confirmModal.mapping);
       } else if (confirmModal.type === 'remove') {
-        await removeUserMapping(confirmModal.mapping.id);
-      } else if (confirmModal.type === 'sendAll') {
-        await sendAllInvitations();
+        await removeAttempt(confirmModal.mapping.id);
       } else if (confirmModal.type === 'refreshAll') {
         await refreshAttemptForAll();
       } else if (confirmModal.type === 'regradeSaved') {
         await regradeSavedCode();
       }
+      closeConfirmModal();
     } finally {
       setConfirmLoading(false);
-      closeConfirmModal();
     }
-  };
-  const handleSendAllInvitations = () => {
-    openConfirmModal('sendAll', null);
   };
   const handleRefreshAttemptForAll = () => {
     openConfirmModal('refreshAll', null);
@@ -584,6 +532,7 @@ function AssessmentUserMapping() {
   const getStatusBadgeClass = status => {
     const classes = {
       INVITED: 'invited',
+      PENDING: 'pending',
       NOT_STARTED: 'pending',
       IN_PROGRESS: 'active',
       COMPLETED: 'completed',
@@ -614,35 +563,21 @@ function AssessmentUserMapping() {
     });
     return Array.from(groups.values()).map(group => {
       const attempts = [...group.attempts].sort((a, b) => (b.attempt_number || 0) - (a.attempt_number || 0));
-      const bestAttempt = attempts.reduce((best, current) => {
-        const bestScore = Number(best?.percentage_score ?? -1);
-        const currentScore = Number(current?.percentage_score ?? -1);
-        if (currentScore > bestScore) return current;
-        if (currentScore === bestScore && (current?.attempt_number || 0) > (best?.attempt_number || 0)) return current;
-        return best;
-      }, attempts[0] || null);
       const selectedId = selectedAttemptByUser[group.user_id];
-      const selectedAttempt = attempts.find(attempt => attempt.id === selectedId) || bestAttempt || attempts[0];
-      return {
-        ...group,
-        attempts,
-        bestAttempt,
-        selectedAttempt
-      };
-    }).sort((a, b) => (a.user_name || '').localeCompare(b.user_name || ''));
+      const selectedAttempt = attempts.find(attempt => String(attempt.id) === selectedId) || attempts[0];
+      return { ...group, attempts, selectedAttempt };
+    });
   }, [userMappings, selectedAttemptByUser]);
-  const latestAttemptByUser = useMemo(() => {
-    return groupedUsers.map(group => group.attempts[0]).filter(Boolean);
-  }, [groupedUsers]);
   const displayedGroups = groupedUsers;
   const filteredGroups = useMemo(() => {
-    return availableGroups.filter(group => group.name.toLowerCase().includes(groupSearch.toLowerCase()));
-  }, [availableGroups, groupSearch]);
-  const filteredAvailableUsers = useMemo(() => {
-    return availableUsers.filter(user => user.email && user.email.toLowerCase().includes(userSearch.toLowerCase()) || user.name && user.name.toLowerCase().includes(userSearch.toLowerCase()) || user.username && user.username.toLowerCase().includes(userSearch.toLowerCase()));
-  }, [availableUsers, userSearch]);
+    const matches = (value, filter) => String(value ?? '').toLowerCase().includes(filter.trim().toLowerCase());
+    return availableGroups.filter(group => matches(group.name, groupSearch) && matches(group.degree, groupDegree) &&
+      matches(group.department, groupDepartment) && matches(group.passout_year, groupYear));
+  }, [availableGroups, groupSearch, groupDegree, groupDepartment, groupYear]);
+  const filteredAvailableUsers = availableUsers.filter(user => !selectedUsers.some(selected => selected.id === user.id));
   const confirmConfig = useMemo(() => {
-    const name = confirmModal.mapping?.user_name || confirmModal.mapping?.user_email || 'this user';
+    const mapping = confirmModal.mapping;
+    const name = mapping ? `${participantLabel(mapping)}, attempt #${mapping.attempt_number}` : '';
     if (confirmModal.type === 'reattempt') {
       return {
         title: 'Allow Reattempt',
@@ -683,16 +618,9 @@ function AssessmentUserMapping() {
     }
     if (confirmModal.type === 'remove') {
       return {
-        title: 'Remove User',
-        message: `Remove ${name} from this assessment?`,
-        confirmText: 'Remove'
-      };
-    }
-    if (confirmModal.type === 'sendAll') {
-      return {
-        title: 'Send Invitations',
-        message: 'Send invitations to all pending users?',
-        confirmText: 'Send All'
+        title: 'Remove attempt',
+        message: `Remove only attempt #${mapping.attempt_number} for ${participantLabel(mapping)}?\nScore: ${attemptScore(mapping)}. Other attempts will be kept.`,
+        confirmText: 'Remove attempt'
       };
     }
     if (confirmModal.type === 'refreshAll') {
@@ -716,51 +644,30 @@ function AssessmentUserMapping() {
     };
   }, [confirmModal.mapping, confirmModal.type]);
   useEffect(() => {
-    setSelectedAttemptByUser(prev => {
-      const next = {};
-      groupedUsers.forEach(group => {
-        if (prev[group.user_id] && group.attempts.some(attempt => attempt.id === prev[group.user_id])) {
-          next[group.user_id] = prev[group.user_id];
-        }
-      });
-      const prevKeys = Object.keys(prev);
-      const nextKeys = Object.keys(next);
-      if (prevKeys.length === nextKeys.length) {
-        const isSame = prevKeys.every(key => prev[key] === next[key]);
-        if (isSame) return prev;
-      }
-      return next;
-    });
-  }, [groupedUsers]);
-  if (loading) {
-    return <PageContent className="user-mapping-page" view="AssessmentUserMapping">
-        <div className="loading-state">
-          <div className="spinner"></div>
-          <p>Loading users...</p>
-        </div>
-      </PageContent>;
-  }
-  return <PageContent className="user-mapping-page" view="AssessmentUserMapping">
-      <Toolbar className="cz-context-bar"><div className="header-left"><ActionButton className="back-btn" onClick={() => navigate(-1)}>
+    setSelectedAttemptByUser({});
+  }, [adminId]);
+  return <PageContent className="user-mapping-page" view="AssessmentUserMapping" backAction={<ActionButton variant="secondary" className="back-btn" onClick={() => navigate(window.history.state?.idx > 0 ? -1 : '/admin/assessments/management')} aria-label="Back to assessments">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20">
               <path d="M19 12H5M12 19l-7-7 7-7" />
             </svg>
-          </ActionButton><div><span className="breadcrumb">{configData?.display_name}</span></div></div></Toolbar>
+          </ActionButton>}>
+      <Toolbar className="cz-context-bar"><div className="header-left"><div><span className="breadcrumb"><strong>{configData?.assessment_title || configData?.display_name || 'Assessment participants'}</strong></span>{configData?.assessment_title && configData.display_name && configData.assessment_title !== configData.display_name && <span className="assessment-roster-context">{configData.display_name}</span>}</div></div></Toolbar>
 
-      {}
+      {configError && <p role="alert">Assessment timing configuration could not be loaded. <button type="button" onClick={() => fetchConfig()}>Retry configuration</button></p>}
       {showAddSection && <div className="add-users-section">
           <div className="section-header">
-            <h2>Add Users to Assessment</h2>
+            <h2 tabIndex={-1} ref={headingRef}>Add Users to Assessment</h2>
           </div>
 
           <Panel className="form-section">
+            <fieldset disabled={addingUsers} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <FieldGroup className="form-group">
-              <label>Add Users By</label>
-              <div className="toggle-selector">
-                <button type="button" className={`toggle-option ${candidateType === 'group' ? 'active' : ''}`} onClick={() => {
+              <label id="candidate-mode">Add Users By</label>
+              <div className="toggle-selector" role="group" aria-labelledby="candidate-mode">
+                <button type="button" className={`toggle-option ${candidateType === 'group' ? 'active' : ''}`} aria-pressed={candidateType === 'group'} onClick={() => {
+              if (candidateType === 'group') return;
+              resetDraft();
               setCandidateType('group');
-              setSelectedGroups([]);
-              setSelectedUsers([]);
             }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
@@ -770,10 +677,10 @@ function AssessmentUserMapping() {
                   </svg>
                   <span>Group</span>
                 </button>
-                <button type="button" className={`toggle-option ${candidateType === 'individual' ? 'active' : ''}`} onClick={() => {
+                <button type="button" className={`toggle-option ${candidateType === 'individual' ? 'active' : ''}`} aria-pressed={candidateType === 'individual'} onClick={() => {
+              if (candidateType === 'individual') return;
+              resetDraft();
               setCandidateType('individual');
-              setSelectedGroups([]);
-              setSelectedUsers([]);
             }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
@@ -785,58 +692,49 @@ function AssessmentUserMapping() {
             </FieldGroup>
 
             <FieldGroup className="form-group">
-              <label>College {candidateType === 'group' && <span className="required">*</span>}</label>
-              <select value={selectedCollege} onChange={e => {
+              <label htmlFor="roster-college">College <span className="required">*</span></label>
+              {ownInstitution !== null ? <input id="roster-college" aria-label="Institution" readOnly value={ownInstitution} /> : <select id="roster-college" value={selectedCollege} onChange={e => {
             setSelectedCollege(e.target.value);
             setSelectedGroups([]);
             setSelectedUsers([]);
           }}>
                 <option value="">Select College</option>
                 {colleges.map(college => <option key={college} value={college}>{college}</option>)}
-              </select>
+              </select>}
             </FieldGroup>
 
             {candidateType === 'group' ? <>
                 <FieldRow className="form-row">
                   <FieldGroup className="form-group">
-                    <label>Degree (Optional)</label>
-                    <input type="text" value={groupDegree} onChange={e => {
-                setGroupDegree(e.target.value);
-                setSelectedGroups([]);
-              }} placeholder="Enter degree" />
+                    <label htmlFor="groupDegree">Degree (Optional)</label>
+                    <input id="groupDegree" disabled={!selectedCollege} type="text" value={groupDegree} onChange={e => setGroupDegree(e.target.value)} placeholder="Enter degree" />
                   </FieldGroup>
 
                   <FieldGroup className="form-group">
-                    <label>Department (Optional)</label>
-                    <input type="text" value={groupDepartment} onChange={e => {
-                setGroupDepartment(e.target.value);
-                setSelectedGroups([]);
-              }} placeholder="Enter department" />
+                    <label htmlFor="groupDepartment">Department (Optional)</label>
+                    <input id="groupDepartment" disabled={!selectedCollege} type="text" value={groupDepartment} onChange={e => setGroupDepartment(e.target.value)} placeholder="Enter department" />
                   </FieldGroup>
 
                   <FieldGroup className="form-group">
-                    <label>Year (Optional)</label>
-                    <input type="text" value={groupYear} onChange={e => {
-                setGroupYear(e.target.value);
-                setSelectedGroups([]);
-              }} placeholder="Enter year" />
+                    <label htmlFor="groupYear">Year (Optional)</label>
+                    <input id="groupYear" disabled={!selectedCollege} type="text" value={groupYear} onChange={e => setGroupYear(e.target.value)} placeholder="Enter year" />
                   </FieldGroup>
                 </FieldRow>
 
                 <FieldGroup className="form-group">
-                  <label>Available Groups for {selectedCollege || 'Selected College'}</label>
-                  <input type="text" value={groupSearch} onChange={e => setGroupSearch(e.target.value)} placeholder="Filter groups..." className="search-input" />
+                  <label htmlFor="group-search">Available Groups for {selectedCollege || 'Selected College'}</label>
+                  <input id="group-search" disabled={!selectedCollege} type="text" value={groupSearch} onChange={e => setGroupSearch(e.target.value)} placeholder="Filter groups..." className="search-input" />
                 </FieldGroup>
 
                 <div className="available-groups-section">
                   {!selectedCollege ? <div className="no-groups-message">
                       Please select a college first
-                    </div> : availableGroups.length === 0 ? <div className="no-groups-message">
+                    </div> : candidateState === 'loading' ? <p role="status">Loading groups…</p> : candidateState === 'error' ? <p role="alert">Unable to load groups. <button type="button" onClick={() => setCandidateRevision(value => value + 1)}>Retry</button></p> : availableGroups.length === 0 ? <div className="no-groups-message">
                       No groups available for this institution. Create groups first.
-                    </div> : <div className="groups-list">
+                    </div> : filteredGroups.length === 0 ? <p>No groups match these filters.</p> : <div className="groups-list">
                       {filteredGroups.map(group => {
                 const isSelected = selectedGroups.includes(group.id);
-                return <div key={group.id} className={`group-item ${isSelected ? 'selected' : ''}`} onClick={() => isSelected ? handleRemoveGroup(group.id) : handleAddGroup(group.id)}>
+                return <button type="button" aria-pressed={isSelected} key={group.id} className={`group-item ${isSelected ? 'selected' : ''}`} onClick={() => isSelected ? handleRemoveGroup(group.id) : handleAddGroup(group.id)}>
                             <div className="group-checkbox">
                               {isSelected ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                   <polyline points="20 6 9 17 4 12"></polyline>
@@ -845,16 +743,13 @@ function AssessmentUserMapping() {
                             <div className="group-info">
                               <span className="group-name">{group.name}</span>
                               <span className="group-meta">
-                                {group.degree && `${group.degree} • `}
-                                {group.department && `${group.department} • `}
-                                {group.passout_year && `Year ${group.passout_year}`}
-                                {!group.degree && !group.department && !group.passout_year && 'No additional info'}
+                                {[group.degree, group.department, group.passout_year && `Year ${group.passout_year}`].filter(Boolean).join(' · ') || 'No additional info'}
                               </span>
                             </div>
                             <span className="group-member-count">
                               {group.member_count || 0} members
                             </span>
-                          </div>;
+                          </button>;
               })}
                     </div>}
                 </div>
@@ -866,7 +761,7 @@ function AssessmentUserMapping() {
                 const group = availableGroups.find(g => g.id === groupId);
                 return group ? <span key={groupId} className="selected-tag">
                             {group.name}
-                            <ActionButton type="button" onClick={() => handleRemoveGroup(groupId)} className="remove-tag">
+                            <ActionButton variant="secondary" type="button" onClick={() => handleRemoveGroup(groupId)} aria-label={`Remove ${group.name}`} className="remove-tag">
                               ×
                             </ActionButton>
                           </span> : null;
@@ -875,13 +770,17 @@ function AssessmentUserMapping() {
                   </div>}
               </> : <>
                 <FieldGroup className="form-group">
-                  <label>User Email ID or Username</label>
-                  <input type="text" value={userSearch} onChange={e => setUserSearch(e.target.value)} placeholder="Search by email or username..." className="search-input" />
-                  {userSearch && filteredAvailableUsers.length > 0 && <div className="suggestions-dropdown">
-                      {filteredAvailableUsers.map(user => <div key={user.id} className="suggestion-item" onClick={() => handleAddUser(user)}>
-                          {user.name} ({user.email})
-                        </div>)}
+                  <label htmlFor="user-search">Student name, email or roll number</label>
+                  <input id="user-search" disabled={!selectedCollege} type="text" value={userSearch} onChange={e => { setUserPage(1); setUserSearch(e.target.value); }} placeholder="Search eligible students..." className="search-input" />
+                  {candidateState === 'loading' && <p role="status">Loading eligible students…</p>}
+                  {candidateState === 'error' && <p role="alert">Unable to load eligible students. <button type="button" onClick={() => setCandidateRevision(value => value + 1)}>Retry</button></p>}
+                  {candidateState === 'ready' && filteredAvailableUsers.length === 0 && <p>No eligible students on this page.</p>}
+                  {candidateState === 'ready' && filteredAvailableUsers.length > 0 && <div className="suggestions-dropdown">
+                      {filteredAvailableUsers.map(user => <button type="button" key={user.id} className="suggestion-item" onClick={() => handleAddUser(user)}>
+                          {user.name} ({user.email}) {user.roll_number && `· ${user.roll_number}`}
+                        </button>)}
                     </div>}
+                  {candidateState === 'ready' && userTotal > 25 && <Pagination currentPage={userPage} pageSize={25} totalCount={userTotal} onPageChange={setUserPage} />}
                 </FieldGroup>
 
                 {selectedUsers.length > 0 && <div className="selected-items">
@@ -889,7 +788,7 @@ function AssessmentUserMapping() {
                     <div className="selected-tags">
                       {selectedUsers.map(user => <span key={user.id} className="selected-tag">
                           {user.name} ({user.email})
-                          <ActionButton type="button" onClick={() => handleRemoveUser(user.id)} className="remove-tag">
+                          <ActionButton variant="secondary" type="button" onClick={() => handleRemoveUser(user.id)} aria-label={`Remove ${user.name} (${user.email})`} className="remove-tag">
                             ×
                           </ActionButton>
                         </span>)}
@@ -897,75 +796,71 @@ function AssessmentUserMapping() {
                   </div>}
               </>}
 
+            {candidateError && <p role="alert">{candidateError}</p>}
             <div className="form-actions">
-              <Button variant="secondary" onClick={() => {
-            setShowAddSection(false);
-            setSelectedGroups([]);
-            setSelectedUsers([]);
-            setSelectedCollege('');
-            setGroupSearch('');
-            setUserSearch('');
-          }}>
+              <Button variant="secondary" onClick={closeAdd} disabled={addingUsers}>
                 Cancel
               </Button>
-              <Button variant="primary" onClick={handleInviteUsers} disabled={addingUsers || (candidateType === 'group' ? selectedGroups.length === 0 : selectedUsers.length === 0)}>
+              <Button variant="primary" onClick={handleInviteUsers} disabled={addingUsers || !selectedCollege || candidateState !== 'ready' || (candidateType === 'group' ? selectedGroups.length === 0 : selectedUsers.length === 0)}>
                 {addingUsers ? 'Adding...' : 'Add Users'}
               </Button>
             </div>
+            </fieldset>
           </Panel>
         </div>}
 
       <div className="stats-bar">
         <div className="stat">
-          <span className="stat-value">{groupedUsers.length}</span>
+          <span className="stat-value">{statusTotals?.total ?? '—'}</span>
           <span className="stat-label">Total Users</span>
         </div>
         <div className="stat">
-          <span className="stat-value">{latestAttemptByUser.filter(m => ['NOT_STARTED', 'INVITED', 'PENDING'].includes(m?.status)).length}</span>
+          <span className="stat-value">{statusTotals?.pending ?? '—'}</span>
           <span className="stat-label">Pending</span>
         </div>
         <div className="stat">
-          <span className="stat-value">{latestAttemptByUser.filter(m => m?.status === 'IN_PROGRESS').length}</span>
+          <span className="stat-value">{statusTotals?.inprogress ?? '—'}</span>
           <span className="stat-label">In Progress</span>
         </div>
         <div className="stat">
-          <span className="stat-value">{latestAttemptByUser.filter(m => m && ['COMPLETED', 'SUBMITTED', 'DISQUALIFIED'].includes(m.status)).length}</span>
+          <span className="stat-value">{statusTotals?.completed ?? '—'}</span>
           <span className="stat-label">Completed</span>
         </div>
+        <div className="stat"><span className="stat-value">{statusTotals?.disqualified ?? '—'}</span><span className="stat-label">Disqualified</span></div>
       </div>
 
-      <div className="filter-bar"><div className="cz-filter-actions"><Button variant="outline" onClick={() => setShowAddSection(!showAddSection)}>
+      <Toolbar className="filter-bar assessment-roster-tools" aria-label="Participant filters and actions"><div className="cz-filter-actions"><Button variant="outline" ref={addTriggerRef} disabled={addingUsers} onClick={showAddSection ? closeAdd : openAdd}>
             {showAddSection ? 'Cancel' : 'Add Users'}
-          </Button><Button variant="secondary" onClick={handleDownloadReport}>
-            Download Report
+          </Button><Button variant="secondary" onClick={handleDownloadReport} disabled={exporting}>
+            {exporting ? 'Downloading…' : 'Download full report'}
           </Button><Button variant="secondary" onClick={handleRegradeSavedCode}>
             Regrade Saved Code
           </Button><Button variant="secondary" onClick={handleRefreshAttemptForAll}>
             Refresh Attempt for All
-          </Button><Button variant="primary" onClick={handleSendAllInvitations}>
-            Send All Invitations
           </Button></div>
         <input type="search" aria-label="Search users" className="filter-search" placeholder="Search by name or email..." value={mappedUserSearch} onChange={e => setMappedUserSearch(e.target.value)} />
         <select aria-label="User status" value={statusFilter} onChange={e => {
         setStatusFilter(e.target.value);
         setMappingsPage(1);
       }}>
-          <option value="all">All Status</option>
+          <option value="all">All statuses</option>
           <option value="pending">Pending</option>
           <option value="inprogress">In Progress</option>
           <option value="completed">Completed</option>
           <option value="disqualified">Disqualified</option>
         </select>
-      </div>
+      </Toolbar>
 
-      {displayedGroups.length === 0 ? <div className="empty-state">
-          <h3>No users found</h3>
-          <p>Add users to this assessment configuration.</p>
-          <Button variant="primary" onClick={() => setShowAddSection(true)}>
-            Add Users
-          </Button>
-        </div> : <div className="users-table">
-          <Table>
+      <InvitationControls delivery={invitationDelivery} />
+      {loading && <p role="status">Loading participants…</p>}
+      {mappingError ? <div role="alert">Unable to load participants. <Button onClick={fetchData}>Retry</Button></div> :
+      !loading && displayedGroups.length === 0 ? <div className="empty-state">
+          <h3>{statusFilter !== 'all' || debouncedMappedUserSearch ? 'No matching users' : 'No users found'}</h3>
+          {statusFilter !== 'all' || debouncedMappedUserSearch ?
+            <Button onClick={() => { setMappedUserSearch(''); setDebouncedMappedUserSearch(''); setStatusFilter('all'); setMappingsPage(1); }}>Clear filters</Button> :
+            <Button variant="primary" onClick={openAdd}>Add Users</Button>}
+        </div> : !loading && <div className="users-table">
+          <Table mobileCards aria-label="Assessment User Mapping" stickyActions>
             <thead>
               <tr>
                 <th>User</th>
@@ -973,54 +868,52 @@ function AssessmentUserMapping() {
                 <th>Attempts</th>
                 <th>Progress</th>
                 <th>Score</th>
-                <th>Started At</th>
-                <th>Submitted At</th>
+                <th>Activity (local time)</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {displayedGroups.map(group => {
             const mapping = group.selectedAttempt;
+            const isLatest = mapping === group.attempts[0];
             if (!mapping) return null;
             return <tr key={group.user_id}>
                   <td>
                     <div className="user-cell">
-                      <div className="user-avatar">
+                      <div className="user-avatar" aria-hidden="true">
                         {group.user_name?.charAt(0) || group.user_email?.charAt(0) || '?'}
                       </div>
                       <div className="user-info">
                         <span className="user-name">{group.user_name || 'Unknown'}</span>
-                        <span className="user-email">{group.user_email}</span>
+                        <span className="user-email" title={group.user_email}>{group.user_email}</span>
                       </div>
                     </div>
                   </td>
                   <td>
+                    <span className="assessment-attempt-number">Attempt {mapping.attempt_number ?? "—"}</span>
                     <span className={`status-badge ${getStatusBadgeClass(mapping.status)}`}>
-                      {mapping.status?.replace('_', ' ') || 'NOT STARTED'}
+                      {mapping.status?.replaceAll('_', ' ') || 'UNKNOWN'}
                     </span>
                   </td>
                   <td>
                     <div className="attempt-cell">
-                      <select className="attempt-select" value={selectedAttemptByUser[group.user_id] || 'best'} onChange={e => {
-                    const value = e.target.value;
-                    setSelectedAttemptByUser(prev => ({
-                      ...prev,
-                      [group.user_id]: value === 'best' ? undefined : Number(value)
-                    }));
-                  }}>
-                        <option value="best">
-                          Best Attempt ({Math.round(Number(group.bestAttempt?.percentage_score ?? 0))}%)
-                        </option>
-                        {group.attempts.map(attempt => <option key={attempt.id} value={attempt.id}>
-                            Attempt #{attempt.attempt_number || 1} - {Math.round(Number(attempt.percentage_score ?? 0))}% ({attempt.status?.replace('_', ' ') || 'NOT STARTED'})
+                      <select aria-label={`Review attempt for ${participantLabel(mapping)}`} className="attempt-select" value={mapping.id} onChange={e => {
+                        const value = e.target.value;
+                        setSelectedAttemptByUser(prev => ({
+                          ...prev,
+                          [group.user_id]: value === String(group.attempts[0].id) ? undefined : value
+                        }));
+                      }}>
+                        {group.attempts.map((attempt, index) => <option key={attempt.id} value={attempt.id}>
+                            {index === 0 ? 'Latest' : 'History'} #{attempt.attempt_number} - {attemptScore(attempt)}
                           </option>)}
                       </select>
-                      <span className="attempt-count">{group.attempts.length} / {mapping.max_attempts || 1}</span>
+                      {!isLatest && <span>Read only. Select the latest attempt to make changes.</span>}
                     </div>
                   </td>
                   <td>
                     <div className="progress-report-cell">
-                      {['IN_PROGRESS', 'COMPLETED', 'SUBMITTED', 'DISQUALIFIED'].includes(mapping.status) ? <ActionButton className="progress-icon-btn" onClick={() => navigate(`/admin/assessments/progress/${mapping.id}`)} title="View Detailed Progress">
+                      {['IN_PROGRESS', 'COMPLETED', 'SUBMITTED', 'DISQUALIFIED'].includes(mapping.status) ? <ActionButton variant="secondary" className="progress-icon-btn" onClick={() => navigate(`/admin/assessments/progress/${mapping.id}`)} aria-label={`View progress for ${participantLabel(mapping)}, attempt ${mapping.attempt_number}`} title="View Detailed Progress">
                           {mapping.status === 'DISQUALIFIED' ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="20" height="20" className="text-danger">
                               <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
                               <line x1="12" y1="9" x2="12" y2="13" />
@@ -1040,22 +933,26 @@ function AssessmentUserMapping() {
                         {Math.round(mapping.percentage_score)}%
                       </span> : '-'}
                   </td>
-                  <td>{formatDateTime(mapping.assessment_started_time)}</td>
-                  <td>{formatDateTime(mapping.submitted_at)}</td>
+                  <td className="attempt-times">
+                    {mapping.assessment_started_time && <span>Started {formatDateTime(mapping.assessment_started_time)}</span>}
+                    {mapping.submitted_at && <span>Submitted {formatDateTime(mapping.submitted_at)}</span>}
+                    {!mapping.assessment_started_time && !mapping.submitted_at && '—'}
+                  </td>
                   <td>
                     <div className="action-buttons">
-                      {mapping.status === 'NOT_STARTED' && !mapping.invitation_sent && <ActionButton className="action-btn invite" onClick={() => handleSendInvitation(mapping.id)} title="Send Invitation">
+                      {isLatest && ['NOT_STARTED', 'INVITED', 'PENDING'].includes(mapping.status) && <ActionButton variant="secondary" className="action-btn invite" disabled={!invitationDelivery.summary?.available || invitationDelivery.busy || ['sent', 'sending'].includes(mapping.invitation_delivery_status)} onClick={() => invitationDelivery.setConfirmation({ mapping })} aria-label={mapping.invitation_delivery_status === 'sent' ? 'Invitation accepted by email provider' : mapping.invitation_delivery_status === 'sending' ? 'Invitation awaiting confirmation' : mapping.invitation_delivery_status === 'failed' ? `Retry invitation for ${participantLabel(mapping)}` : `Send invitation for ${participantLabel(mapping)}`} title={mapping.invitation_delivery_status === 'sent' ? 'Invitation accepted by email provider' : mapping.invitation_delivery_status === 'sending' ? 'Invitation awaiting confirmation' : mapping.invitation_delivery_status === 'failed' ? 'Retry failed invitation' : invitationDelivery.summary?.available ? 'Send invitation' : 'Email invitations unavailable'}>
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                             <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
                           </svg>
                         </ActionButton>}
-                      {['COMPLETED', 'SUBMITTED', 'DISQUALIFIED'].includes(mapping.status) && <ActionButton className="action-btn view" onClick={() => navigate(`/admin/assessments/results/${mapping.id}`)} title="View Results">
+                      {['COMPLETED', 'SUBMITTED', 'DISQUALIFIED'].includes(mapping.status) && <ActionButton variant="secondary" className="action-btn view" onClick={() => navigate(`/admin/assessments/results/${mapping.id}`)} aria-label={`View results for ${participantLabel(mapping)}, attempt ${mapping.attempt_number}`} title="View Results">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                             <circle cx="12" cy="12" r="3" />
                           </svg>
                         </ActionButton>}
-                      {mapping.status === 'IN_PROGRESS' && <ActionButton className="action-btn extend-time" onClick={() => openExtendModal(mapping)} title={getExtendTimeLabel()}>
+                      {isLatest && <>
+                      {mapping.status === 'IN_PROGRESS' && <ActionButton variant="secondary" className="action-btn extend-time" disabled={!timingReady} onClick={() => openExtendModal(mapping)} aria-label={`${getExtendTimeLabel()} for ${participantLabel(mapping)}, attempt ${mapping.attempt_number}`} title={timingReady ? getExtendTimeLabel() : 'Timing configuration unavailable'}>
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                             <circle cx="12" cy="12" r="10" />
                             <polyline points="12 6 12 12 16 14" />
@@ -1063,13 +960,13 @@ function AssessmentUserMapping() {
                             <line x1="8" y1="12" x2="16" y2="12" />
                           </svg>
                         </ActionButton>}
-                      {['IN_PROGRESS', 'COMPLETED', 'SUBMITTED', 'DISQUALIFIED'].includes(mapping.status) && <ActionButton className="action-btn reattempt" onClick={() => openConfirmModal('reattempt', mapping)} title="Allow Reattempt">
+                      {['IN_PROGRESS', 'COMPLETED', 'SUBMITTED', 'DISQUALIFIED'].includes(mapping.status) && <ActionButton variant="secondary" className="action-btn reattempt" onClick={() => openConfirmModal('reattempt', mapping)} aria-label={`Allow a reattempt for ${participantLabel(mapping)}`} title="Allow Reattempt">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                             <polyline points="23 4 23 10 17 10" />
                             <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
                           </svg>
                         </ActionButton>}
-                      {mapping.status === 'DISQUALIFIED' && <ActionButton className="action-btn refresh-violation" onClick={() => openConfirmModal('refresh', mapping)} title="Refresh Violation - Allow user to continue">
+                      {mapping.status === 'DISQUALIFIED' && <ActionButton variant="secondary" className="action-btn refresh-violation" onClick={() => openConfirmModal('refresh', mapping)} aria-label={`Refresh violations for ${participantLabel(mapping)}, attempt ${mapping.attempt_number}`} title="Refresh Violation - Allow user to continue">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                             <path d="M21 2v6h-6" />
                             <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
@@ -1077,12 +974,13 @@ function AssessmentUserMapping() {
                             <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
                           </svg>
                         </ActionButton>}
-                      <ActionButton className="action-btn delete" onClick={() => openConfirmModal('remove', mapping)} title="Remove User">
+                      <ActionButton variant="danger" className="action-btn delete" onClick={() => openConfirmModal('remove', mapping)} title="Remove attempt" aria-label={`Remove attempt #${mapping.attempt_number} for ${participantLabel(mapping)}`}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                           <polyline points="3 6 5 6 21 6" />
                           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                         </svg>
                       </ActionButton>
+                      </>}
                     </div>
                   </td>
                 </tr>;
@@ -1097,20 +995,21 @@ function AssessmentUserMapping() {
 
       <ConfirmModal isOpen={confirmModal.isOpen} onClose={closeConfirmModal} onConfirm={handleConfirmAction} title={confirmConfig.title} message={confirmConfig.message} confirmText={confirmConfig.confirmText} cancelText="Cancel" disabled={confirmLoading} />
 
-      {extendModal.isOpen && <div className="extend-time-overlay" onClick={closeExtendModal}>
-          <div className="extend-time-modal" onClick={e => e.stopPropagation()}>
+      {<DialogLayer open={Boolean(extendModal.isOpen)} className="extend-time-overlay" onClose={closeExtendModal} busy={extendLoading}>{Boolean(extendModal.isOpen) ? <>
+          <DialogSurface className="extend-time-modal">
             <h3>{getExtendTimeLabel()}</h3>
             <p className="extend-time-user">
-              {extendModal.mapping?.user_name || extendModal.mapping?.user_email}
+              {extendModal.mapping && `${participantLabel(extendModal.mapping)}, attempt #${extendModal.mapping.attempt_number}`}
             </p>
             <p className="extend-time-desc">{getExtendTimeDescription()}</p>
             <label className="extend-time-label" htmlFor="extend-minutes">
               Minutes to add
             </label>
-            <input id="extend-minutes" type="number" min="1" max="180" value={extendModal.minutes} onChange={e => setExtendModal(prev => ({
+            <input id="extend-minutes" type="number" min="1" max="180" step="1" disabled={extendLoading} aria-invalid={Boolean(extendError)} aria-describedby={extendError ? 'extend-error' : undefined} value={extendModal.minutes} onChange={e => setExtendModal(prev => ({
           ...prev,
           minutes: e.target.value
         }))} className="extend-time-input" />
+            {extendError && <p id="extend-error" role="alert">{extendError}</p>}
             <div className="extend-time-actions">
               <Button variant="secondary" onClick={closeExtendModal} disabled={extendLoading}>
                 Cancel
@@ -1119,8 +1018,8 @@ function AssessmentUserMapping() {
                 {extendLoading ? 'Saving...' : 'Extend Time'}
               </Button>
             </div>
-          </div>
-        </div>}
+          </DialogSurface>
+        </> : null}</DialogLayer>}
     </PageContent>;
 }
 export default AssessmentUserMapping;

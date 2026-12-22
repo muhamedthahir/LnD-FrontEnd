@@ -25,7 +25,7 @@ const entries = [
 export function getRouteMeta(pathname) {
   const entry = entries.find(([path]) => pathname === path || pathname.startsWith(`${path}/`)) || ['', 'Workspace', 'CampusZen', '']
   const detail = pathname.endsWith('/create') ? 'Create' : pathname.endsWith('/edit') ? 'Edit' : ''
-  const destinations = { '/courses':'/courses/user-courses', '/admin/courses':'/admin/courses/management', '/admin/assessments':'/admin/assessments/management', '/admin/assessments/administrators':'/admin/assessments/administrations', '/admin/assessments/results':'/admin/assessments/management' }
+  const destinations = { '/courses':'/courses/user-courses', '/admin/courses':'/admin/courses/management', '/admin/assessments':'/admin/assessments/management', '/admin/assessments/administrators':'/admin/assessments/management', '/admin/assessments/results':'/admin/assessments/management' }
   return { path: destinations[entry[0]] || entry[0], title: entry[1], group: entry[2], description: entry[3], detail }
 }
 export const navigation = [

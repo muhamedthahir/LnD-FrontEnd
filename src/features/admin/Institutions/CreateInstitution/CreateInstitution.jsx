@@ -1,3 +1,4 @@
+import ValidationSummary, { focusFirstInvalidField } from '../../../../design/ValidationSummary';
 import { ActionButton, Panel, FieldGroup, FieldRow, PageContent, Toolbar } from "../../../../design/Primitives";
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -40,14 +41,13 @@ function CreateInstitution() {
     } = validateCreateInstitutionForm(formData);
     setErrors(newErrors);
     if (!ok) {
-      Object.values(newErrors).forEach(msg => toast.error(msg));
       return false;
     }
     return true;
   };
   const handleSubmit = async e => {
     e.preventDefault();
-    if (!validateForm()) return;
+    if (!validateForm()) { const form = e.currentTarget; requestAnimationFrame(() => focusFirstInvalidField(form)); return; }
     setLoading(true);
     try {
       const request = getCreateInstitutionRequest(apiBaseUrl, formData);
@@ -76,18 +76,19 @@ function CreateInstitution() {
       setLoading(false);
     }
   };
-  return <PageContent className="create-page" view="CreateInstitution">
-      <Toolbar className="cz-context-bar"><ActionButton className="btn-back" onClick={() => navigate(INSTITUTIONS_LIST_ROUTE)}>
+  return <PageContent className="create-page" view="CreateInstitution" backAction={<ActionButton variant="secondary" className="btn-back" onClick={() => navigate(INSTITUTIONS_LIST_ROUTE)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
           Back
-        </ActionButton></Toolbar>
+        </ActionButton>}>
+
 
       <div className="create-page-content">
         <form onSubmit={handleSubmit} className="create-form">
+          <ValidationSummary errors={errors} />
           <Panel className="form-section">
-            <h2>Institution Details</h2>
+            <h2>Institution details</h2>
 
             <FieldGroup className="form-group">
               <label>Institution Name <span className="required">*</span></label>
@@ -110,7 +111,7 @@ function CreateInstitution() {
 
             <FieldRow className="form-row-two">
               <FieldGroup className="form-group">
-                <label>SPOC contact number</label>
+                <label>Primary contact number</label>
                 <input type="text" name="spoc_contact_number" value={formData.spoc_contact_number} onChange={handleChange} placeholder="Optional" />
               </FieldGroup>
               <FieldGroup className="form-group">
@@ -127,7 +128,7 @@ function CreateInstitution() {
           </Panel>
 
           <Panel className="form-section">
-            <h2>College Admin Details</h2>
+            <h2>College administrator</h2>
 
             <FieldGroup className="form-group">
               <label>College Admin Name <span className="required">*</span></label>
@@ -143,17 +144,17 @@ function CreateInstitution() {
 
             <div className="info-box">
               <p>
-                An OTP will be sent to the admin&apos;s email. If the user already exists, they will be promoted to college_admin role.
+                The administrator receives a one-time code by email. An existing account gains the college administrator role.
               </p>
             </div>
           </Panel>
 
           <div className="form-actions">
-            <ActionButton type="submit" className="btn-primary" disabled={loading}>
-              {loading ? 'Creating...' : 'Create Institution'}
-            </ActionButton>
-            <ActionButton type="button" className="btn-secondary" onClick={() => navigate(INSTITUTIONS_LIST_ROUTE)} disabled={loading}>
+            <ActionButton variant="secondary" type="button" className="btn-secondary" onClick={() => navigate(INSTITUTIONS_LIST_ROUTE)} disabled={loading}>
               Cancel
+            </ActionButton>
+            <ActionButton variant="primary" type="submit" className="btn-primary" disabled={loading}>
+              {loading ? 'Creating...' : 'Create Institution'}
             </ActionButton>
           </div>
         </form>

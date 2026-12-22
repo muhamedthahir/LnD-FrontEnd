@@ -1,0 +1,293 @@
+/* Assessment directories retain their filters and actions above the results. */
+.cz-page[data-view="AssessmentManagement"] .assessment-list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem;
+}
+.cz-page[data-view="AssessmentManagement"] .assessment-list-tools > .cz-field {
+  flex: 0 1 11rem;
+  min-width: min(100%, 9rem);
+  max-width: none;
+}
+.cz-page[data-view="AssessmentManagement"] .assessment-list-tools > .cz-field:first-child {
+  flex: 1 1 15rem;
+}
+.cz-page[data-view="AssessmentManagement"] .assessment-list-tools > .cz-filter-actions {
+  flex: 0 1 auto;
+  margin-inline-start: auto;
+}
+.assessment-directory-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  padding: 1rem;
+}
+.assessment-status[data-status="DRAFT"] {
+  background: var(--accent-subtle);
+  color: var(--accent-primary);
+}
+.assessment-status[data-status="PUBLISHED"] {
+  background: var(--success-glow);
+  color: var(--success);
+}
+
+/* Keep draft creation in a short, readable column. */
+.cz-page[data-view="AssessmentCreate"] .czv-AssessmentCreate-createContent {
+  width: min(100%, 46rem);
+  gap: .75rem;
+}
+.cz-page[data-view="AssessmentCreate"] .czv-AssessmentCreate-formSection {
+  display: grid;
+  gap: .875rem;
+}
+.cz-page[data-view="AssessmentCreate"] .czv-AssessmentCreate-formSection + .czv-AssessmentCreate-formSection {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
+.cz-page[data-view="AssessmentCreate"] .czv-AssessmentCreate-actionBar,
+.cz-page[data-view="AssessmentCreate"] .czv-AssessmentCreate-actionGroup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .625rem;
+}
+.cz-page[data-view="AssessmentCreate"] .czv-AssessmentCreate-actionBar {
+  justify-content: space-between;
+  padding: .75rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+.assessment-draft-note {
+  margin: 1rem 0 0;
+  color: var(--text-secondary);
+  font-size: .875rem;
+}
+.assessment-save-status:empty {
+  display: none;
+}
+
+/* Editing context and segment controls remain separate from the title. */
+.cz-page[data-view="AssessmentEdit"] .cz-context-bar {
+  justify-content: space-between;
+}
+.cz-page[data-view="AssessmentEdit"] .czv-AssessmentEdit-headerActions {
+  justify-content: start;
+}
+.cz-page[data-view="AssessmentEdit"] .czv-AssessmentEdit-tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.cz-page[data-view="AssessmentEdit"] .czv-AssessmentEdit-tab[aria-pressed="true"] {
+  color: var(--accent-primary);
+  background: var(--accent-subtle);
+  border-color: var(--accent-primary);
+  box-shadow: inset 0 -2px var(--accent-primary);
+}
+.cz-page[data-view="AssessmentEdit"] .assessment-edit-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+.cz-page[data-view="AssessmentEdit"] .assessment-edit-details .czv-AssessmentEdit-statsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: .625rem;
+}
+.cz-page[data-view="AssessmentEdit"] .czv-AssessmentEdit-segmentsHeader {
+  padding-bottom: .625rem;
+  border-bottom: 1px solid var(--border-color);
+}
+.cz-page[data-view="AssessmentEdit"] .czv-AssessmentEdit-segmentInfo {
+  min-width: 0;
+}
+.cz-page[data-view="AssessmentEdit"] .czv-AssessmentEdit-segmentTitleRow {
+  flex-wrap: wrap;
+}
+@media (min-width: 1000px) {
+  .cz-page[data-view="AssessmentEdit"] .assessment-edit-details {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 30%);
+  }
+}
+.cz-dialog.czv-AssessmentEdit-fullPageModalContent {
+  width: min(100%, 72rem);
+}
+.cz-dialog .assessment-picker-footer,
+.cz-dialog .assessment-picker-paging,
+.cz-dialog .assessment-picker-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.cz-dialog .assessment-picker-footer {
+  justify-content: space-between;
+}
+.cz-dialog .assessment-picker-paging > span {
+  color: var(--text-secondary);
+  font-size: .8125rem;
+}
+.cz-dialog .assessment-picker-selection .czv-AssessmentEdit-actionButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.cz-dialog .czv-AssessmentEdit-filterRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+}
+
+/* Configuration rows keep identity, delivery and management adjacent. */
+.cz-page:is([data-view="AssessmentConfigurations"], [data-view="ConfigurationsList"]) [class$="-configsGrid"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+}
+.cz-page:is([data-view="AssessmentConfigurations"], [data-view="ConfigurationsList"]) article[class$="-configCard"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem 1.125rem;
+  padding: clamp(.75rem, 1.75vw, 1.125rem);
+}
+.cz-page:is([data-view="AssessmentConfigurations"], [data-view="ConfigurationsList"]) [class$="-configHeader"] h2 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.cz-page:is([data-view="AssessmentConfigurations"], [data-view="ConfigurationsList"]) [class$="-configDetails"] {
+  margin: 0;
+}
+.cz-page:is([data-view="AssessmentConfigurations"], [data-view="ConfigurationsList"]) [class$="-configActions"] {
+  align-items: start;
+  justify-content: start;
+}
+@media (min-width: 1050px) {
+  .cz-page:is([data-view="AssessmentConfigurations"], [data-view="ConfigurationsList"]) article[class$="-configCard"] {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 1fr) minmax(11rem, .8fr);
+    align-items: center;
+  }
+  .cz-page:is([data-view="AssessmentConfigurations"], [data-view="ConfigurationsList"]) [class$="-configDetails"] {
+    border-top: 0;
+    border-inline-start: 1px solid var(--border-color);
+    padding: 0 0 0 1.125rem;
+  }
+  .cz-page:is([data-view="AssessmentConfigurations"], [data-view="ConfigurationsList"]) [class$="-configActions"] {
+    border-top: 0;
+    padding-top: 0;
+    justify-content: end;
+  }
+}
+
+/* Preserve step labels without a horizontal scroll region. */
+.cz-page[data-view="ConfigurationCreate"] .step-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cz-page[data-view="ConfigurationCreate"] .steps-nav button[aria-current] {
+  border-color: var(--accent-primary);
+}
+.cz-page[data-view="ConfigurationCreate"] .form-content > .panel-desc {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: .75rem;
+  font-weight: 650;
+}
+.cz-page[data-view="ConfigurationCreate"] :is(input, textarea, select, button, [role="combobox"]):focus {
+  scroll-margin-block-end: 8rem;
+}
+@media (max-width: 768px) {
+  .cz-page[data-view="ConfigurationCreate"] .steps-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: .25rem;
+    overflow: visible;
+  }
+  .cz-page[data-view="ConfigurationCreate"] .steps-nav .step-item {
+    min-height: 2.75rem;
+    padding: .375rem;
+    gap: .375rem;
+  }
+}
+
+/* Participant status and review identity follow the selected attempt. */
+.cz-page[data-view="AssessmentUserMapping"] .assessment-roster-tools {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .625rem;
+}
+.cz-page[data-view="AssessmentUserMapping"] .assessment-roster-tools .filter-search {
+  flex: 1 1 14rem;
+}
+.assessment-roster-context,
+.assessment-attempt-number {
+  color: var(--text-secondary);
+  font-size: .8125rem;
+}
+.assessment-attempt-number {
+  display: block;
+  margin-bottom: .25rem;
+}
+.cz-page[data-view="AssessmentResult"] .assessment-result-identity {
+  padding-bottom: .75rem;
+  border-bottom: 1px solid var(--border-color);
+}
+.assessment-result-identity span {
+  overflow-wrap: anywhere;
+}
+.assessment-result-facts {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+}
+.assessment-result-facts h2 {
+  font-size: 1rem;
+}
+@media (min-width: 1100px) {
+  .assessment-result-facts {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+}
+:is(.czv-AssessmentResult-codeBlock, .czv-AssessmentResult-logMetadata) {
+  max-width: 100%;
+  max-height: 22rem;
+  overflow: auto;
+  white-space: pre;
+}
+@media (max-width: 560px) {
+  .cz-page[data-view="AssessmentManagement"] .assessment-list-tools > .cz-field:first-child {
+    flex-basis: 100%;
+  }
+  .cz-dialog .assessment-picker-footer > div {
+    width: 100%;
+  }
+  .cz-dialog .assessment-picker-selection {
+    justify-content: space-between;
+  }
+  .cz-page[data-view="AssessmentCreate"] .czv-AssessmentCreate-actionGroup > button {
+    flex: 1 1 auto;
+  }
+}
+
+.cz-page[data-view="AssessmentUserMapping"] .assessment-roster-context { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+
+@media(max-width:760px) {
+  .cz-page[data-view="AssessmentUserMapping"] .cz-directory td[data-column="Status"] { display: grid; grid-template-columns: 104px minmax(0,1fr); gap: 6px 10px; }
+  .cz-page[data-view="AssessmentUserMapping"] .cz-directory td[data-column="Status"] .status-badge { grid-column: 2; justify-self: start; }
+  .cz-page[data-view="AssessmentUserMapping"] .attempt-select { width: 100%; min-width: 0; }
+}
+
+@media(max-width:760px) {
+  .cz-page[data-view="AssessmentUserMapping"] .cz-directory td:is([data-column="Progress"],[data-column="Score"],.attempt-times) {
+    display: grid;
+    grid-template-columns: 104px minmax(0,1fr);
+    gap: 6px 10px;
+  }
+  .cz-page[data-view="AssessmentUserMapping"] .cz-directory td.attempt-times::before { min-width: 0; white-space: normal; }
+}

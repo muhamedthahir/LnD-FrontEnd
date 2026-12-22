@@ -1,3 +1,4 @@
+import '../courseDelivery.css';
 import { FieldGroup, PageContent, Toolbar } from "../../../../design/Primitives";
 import { DialogLayer, DialogSurface } from "../../../../design/Dialog";
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -315,13 +316,14 @@ function CoursesManagement() {
                   <select className="filter-select" value={selectedStatus} onChange={e => setSelectedStatus(e.target.value)}>
                     <option value="all">All</option>
                     <option value="published">Published</option>
-                    <option value="draft">Drafted</option>
+                    <option value="draft">Draft</option>
                   </select>
                 </FieldGroup>
-                <Button variant="clear-filters" onClick={handleClearFilters} title="Clear Filters">
+                <Button variant="secondary" onClick={handleClearFilters} title="Clear Filters">
                   <svg viewBox="64 64 896 896" focusable="false" width="1em" height="1em" fill="currentColor" aria-hidden="true">
                     <path d="M899.1 869.6l-53-305.6H864c14.4 0 26-11.6 26-26V346c0-14.4-11.6-26-26-26H618V138c0-14.4-11.6-26-26-26H432c-14.4 0-26 11.6-26 26v182H160c-14.4 0-26 11.6-26 26v192c0 14.4 11.6 26 26 26h17.9l-53 305.6a25.95 25.95 0 0025.6 30.4h723c1.5 0 3-.1 4.4-.4a25.88 25.88 0 0021.2-30zM204 390h272V182h72v208h272v104H204V390zm468 440V674c0-4.4-3.6-8-8-8h-48c-4.4 0-8 3.6-8 8v156H416V674c0-4.4-3.6-8-8-8h-48c-4.4 0-8 3.6-8 8v156H202.8l45.1-260H776l45.1 260H672z"></path>
                   </svg>
+                  Clear filters
                 </Button>
               </div>
             </div>
@@ -330,7 +332,7 @@ function CoursesManagement() {
 
 
 
-      {loading ? <div className="loading">Loading courses...</div> : courses.length === 0 && !search && !selectedCategory && selectedStatus === 'all' ? <div className="empty-state">
+      {loading ? <div role="status" className="loading">Loading courses...</div> : courses.length === 0 && !search && !selectedCategory && selectedStatus === 'all' ? <div className="empty-state">
           <div className="empty-state-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
@@ -342,6 +344,9 @@ function CoursesManagement() {
           </div>
           <h3>No Courses Found</h3>
           <p>Get started by creating your first course to manage and publish.</p>
+        </div> : filteredCourses.length === 0 ? <div className="empty-state">
+          <h3>No matching courses</h3><p>Try a different search or filter.</p>
+          <Button variant="secondary" onClick={handleClearFilters}>Clear filters</Button>
         </div> : <>
           <div className="courses-grid">
 
@@ -355,7 +360,7 @@ function CoursesManagement() {
         </>}
 
       {}
-      {showCreateModal && <DialogLayer className="modal-overlay" onClick={handleCancel}>
+      {<DialogLayer open={Boolean(showCreateModal)} className="modal-overlay" onClick={handleCancel}>{Boolean(showCreateModal) ? <>
           <DialogSurface className="modal-content create-course-modal" onClick={e => e.stopPropagation()}>
             <h2>Create New Course</h2>
 
@@ -421,7 +426,7 @@ function CoursesManagement() {
               <Button variant="secondary" onClick={handleCancel}>
                 Cancel
               </Button>
-              <Button variant="draft" onClick={handleSaveAsDraft}>
+              <Button variant="secondary" onClick={handleSaveAsDraft}>
                 Save as Draft
               </Button>
               <Button variant="primary" onClick={handleContinue}>
@@ -429,7 +434,7 @@ function CoursesManagement() {
               </Button>
             </div>
           </DialogSurface>
-        </DialogLayer>}
+        </> : null}</DialogLayer>}
       <ConfirmModal isOpen={!!courseToDelete} onClose={() => setCourseToDelete(null)} onConfirm={handleDeleteConfirm} title="Delete Course" message={courseToDelete ? `Are you sure you want to delete "${courseToDelete.name}"? This action cannot be undone.` : 'Are you sure you want to delete this course?'} confirmText="Delete" cancelText="Cancel" />
     </PageContent>;
 }

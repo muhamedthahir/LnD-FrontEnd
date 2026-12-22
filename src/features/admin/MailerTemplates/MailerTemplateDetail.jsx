@@ -132,73 +132,73 @@ function MailerTemplateDetail() {
       </PageContent>;
   }
   if (isEdit) {
-    return <PageContent className="user-admin-page mailer-templates-page" view="MailerTemplateDetail">
-        <Toolbar className="cz-context-bar"><ActionButton type="button" className="btn-secondary mailer-detail-back" onClick={() => navigate(`/admin/mailer-templates/${id}`)}>
+    return <PageContent className="user-admin-page mailer-templates-page" view="MailerTemplateDetail" backAction={<ActionButton variant="secondary" type="button" className="btn-secondary mailer-detail-back" onClick={() => navigate(`/admin/mailer-templates/${id}`)}>
             ← Back to template
-          </ActionButton></Toolbar>
+          </ActionButton>}>
+
         <Panel className="user-form-card mailer-form-card mailer-detail-form-card">
           <MailerTemplateForm formData={formData} errors={errors} handleChange={handleChange} onSubmit={handleSubmit} onCancel={() => navigate(`/admin/mailer-templates/${id}`)} submitLabel={saving ? 'Saving…' : 'Update template'} disableUniqueId isSubmitting={saving} />
         </Panel>
       </PageContent>;
   }
-  return <PageContent className="user-admin-page mailer-templates-page" view="MailerTemplateDetail">
-      <Toolbar className="cz-context-bar"><ActionButton type="button" className="btn-secondary mailer-detail-back" onClick={() => navigate('/admin/mailer-templates')}>
+  return <PageContent className="user-admin-page mailer-templates-page" view="MailerTemplateDetail" backAction={<ActionButton variant="secondary" type="button" className="btn-secondary mailer-detail-back" onClick={() => navigate('/admin/mailer-templates')}>
           ← All templates
-        </ActionButton><strong>{template.name}</strong><div className="template-view-header mailer-detail-badges"><span className={`type-badge ${getTypeBadgeClass(template.type)}`}>{template.type}</span><span className={`status-badge ${template.is_active ? 'active' : 'inactive'}`}>{template.is_active ? 'Active' : 'Inactive'}</span></div></Toolbar>
+        </ActionButton>}>
+      <Toolbar className="cz-context-bar mailer-record-header"><strong>{template.name}</strong><div className="template-view-header mailer-detail-badges"><span className={`type-badge ${getTypeBadgeClass(template.type)}`}>{template.type}</span><span className={`status-badge ${template.is_active ? 'active' : 'inactive'}`}>{template.is_active ? 'Active' : 'Inactive'}</span></div>
+        <ActionButton variant="primary" type="button" className="btn-primary" onClick={() => navigate(`/admin/mailer-templates/${id}/edit`)}>
+          Edit template
+        </ActionButton>
+      </Toolbar>
 
       <Panel className="user-form-card mailer-detail-view-card">
-        <div className="view-section">
-          <div className="view-field">
-            <label>Unique ID</label>
-            <code>{template.unique_id}</code>
+        <div className="mailer-metadata">
+          <div className="view-section">
+            <div className="view-field">
+              <label>Unique ID</label>
+              <code>{template.unique_id}</code>
+            </div>
+            {template.category && <div className="view-field">
+                <label>Category</label>
+                <span>{template.category}</span>
+              </div>}
+            {template.description && <div className="view-field">
+                <label>Description</label>
+                <span>{template.description}</span>
+              </div>}
           </div>
-          {template.category && <div className="view-field">
-              <label>Category</label>
-              <span>{template.category}</span>
-            </div>}
-          {template.description && <div className="view-field">
-              <label>Description</label>
-              <span>{template.description}</span>
-            </div>}
-        </div>
 
-        <div className="view-section">
-          <div className="view-field">
-            <label>Subject</label>
-            <span>{template.subject}</span>
+          <div className="view-section">
+            <div className="view-field">
+              <label>Subject</label>
+              <span>{template.subject}</span>
+            </div>
+            {template.preview_text && <div className="view-field">
+                <label>Preview text</label>
+                <span>{template.preview_text}</span>
+              </div>}
           </div>
-          {template.preview_text && <div className="view-field">
-              <label>Preview text</label>
-              <span>{template.preview_text}</span>
-            </div>}
         </div>
-
-        {template.variables && template.variables.length > 0 && <div className="view-section">
+        {template.variables && template.variables.length > 0 && <aside className="view-section mailer-variables">
             <label>Variables</label>
             <div className="tags-list">
               {template.variables.map((v, i) => <span key={i} className="tag variable-tag">{`{{${v}}}`}</span>)}
             </div>
-          </div>}
+          </aside>}
 
-        <div className="view-section">
-          <label>HTML template</label>
-          <pre className="template-preview-code">{template.html_template || '(empty)'}</pre>
+        <div className="mailer-message">
+          <div className="view-section">
+            <label>HTML template</label>
+            <pre tabIndex={0} className="template-preview-code">{template.html_template || '(empty)'}</pre>
+          </div>
+
+          {template.text_template && <div className="view-section"><label>Plain text template</label><pre tabIndex={0} className="template-preview-code">{template.text_template}</pre></div>}
         </div>
-
         <div className="view-stats">
           <span>Version: {template.version}</span>
           <span>Used: {template.usage_count ?? 0} times</span>
           <span>Created: {template.created_at ? new Date(template.created_at).toLocaleDateString() : '—'}</span>
         </div>
 
-        <div className="form-actions mailer-form-actions mailer-detail-view-actions">
-          <ActionButton type="button" className="btn-primary" onClick={() => navigate(`/admin/mailer-templates/${id}/edit`)}>
-            Edit
-          </ActionButton>
-          <ActionButton type="button" className="btn-secondary" onClick={() => navigate('/admin/mailer-templates')}>
-            Close
-          </ActionButton>
-        </div>
       </Panel>
     </PageContent>;
 }

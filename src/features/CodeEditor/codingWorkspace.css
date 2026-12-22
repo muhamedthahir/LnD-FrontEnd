@@ -1,0 +1,120 @@
+.cz-page[data-view=CodeEditor] .czv-CodeEditor-outputHeader {
+  gap: .5rem;
+  padding: .5rem .75rem;
+}
+.cz-page[data-view=CodeEditor] .czv-CodeEditor-outputTabs {
+  flex: 1 1 15rem;
+  align-items: center;
+  gap: .25rem;
+}
+.cz-page[data-view=CodeEditor] .czv-CodeEditor-tabBtn {
+  min-height: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  padding-inline: .625rem;
+  font-size: .8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cz-page[data-view=CodeEditor] .czv-CodeEditor-codeActions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: .5rem;
+  max-width: 100%;
+}
+.cz-page[data-view=CodeEditor] .czv-CodeEditor-codeActions button {
+  flex: 1 1 auto;
+  min-height: 2.5rem;
+  padding-inline: .75rem;
+}
+.czv-CodeEditor-editorPreferences {
+  flex-wrap: wrap;
+}
+.czv-CodeEditor-customInputSection,
+.czv-CodeEditor-customOutputSection,
+.czv-CodeEditor-ioSection {
+  min-width: 0;
+}
+.czv-CodeEditor-customInputArea[readonly] {
+  background: var(--bg-secondary);
+}
+.czv-CodeEditor-customOutputArea {
+  line-height: 1.6;
+}
+.czv-CodeEditorLayout-questionDescription {
+  color: var(--text-primary);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.czv-CodeEditorLayout-questionDescription > * + * {
+  margin-block-start: .875rem;
+}
+.czv-CodeEditorLayout-questionDescription pre {
+  white-space: pre-wrap;
+  font-size: .8125rem;
+}
+.czv-CodeEditorLayout-questionHeader {
+  flex-wrap: wrap;
+}
+.czv-CodeEditorLayout-questionTitle {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cz-page[data-view=CodeEditorLayout] .cz-page[data-view=CodeEditor] {
+  height: 100%;
+  min-height: 36rem;
+}
+@media (max-width: 768px) {
+  .cz-page[data-view=CodeEditor] .czv-CodeEditor-outputHeader .czv-CodeEditor-codeActions {
+    flex: 1 1 100%;
+    width: 100%;
+    margin-left: 0;
+  }
+  .cz-page[data-view=CodeEditor] .czv-CodeEditor-outputHeader .czv-CodeEditor-codeActions button {
+    flex: 1 1 auto;
+  }
+  .cz-page[data-view=CodeEditorLayout] .cz-page[data-view=CodeEditor] {
+    height: auto;
+  }
+  .czv-CodeEditorLayout-questionContent {
+    padding: 1rem;
+  }
+}
+
+.cz-page[data-view=CodeEditor] .czv-CodeEditor-codeHeader {
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-card);
+}
+
+.cz-page[data-view=CodeEditor] .czv-CodeEditor-languageSelector {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  color: var(--text-secondary);
+  font-size: .8125rem;
+}
+
+.cz-page[data-view=CodeEditor] .czv-CodeEditor-outputSection {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.cz-page[data-view=CodeEditor] .czv-CodeEditor-outputHeader { flex: 0 0 auto; border-bottom: 1px solid var(--border-color); }
+.cz-page[data-view=CodeEditor] .czv-CodeEditor-outputBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.cz-page[data-view=CodeEditorLayout] .czv-CodeEditorLayout-questionPanel { min-width: 0; }
+.cz-page[data-view=CodeEditorLayout] .czv-CodeEditorLayout-questionDescription pre {
+  max-width: 100%;
+  overflow: auto;
+  white-space: pre;
+}
+
+@media (max-width: 768px) {
+  .cz-page[data-view=CodeEditor] .czv-CodeEditor-outputSection { min-height: 16rem; }
+  .cz-page[data-view=CodeEditorLayout] .czv-CodeEditorLayout-questionContent { max-height: 24rem; overflow: auto; }
+}
