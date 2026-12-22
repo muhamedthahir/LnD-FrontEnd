@@ -1,4 +1,4 @@
-import ThemeSwitch from "../../design/ThemeSwitch";
+import { DialogLayer } from "../../design/Dialog";
 import { FieldGroup, ActionButton } from "../../design/Primitives";
 import { createViewStyles } from "../../design/viewStyles";
 const styles = createViewStyles("Login");
@@ -10,7 +10,7 @@ import InputModal from '../../components/InputModal/InputModal';
 import { useApi, AUTH_REMEMBER_ME_KEY } from '../../contexts/ApiContext';
 import { hasPersistedSession, AUTH_SYNC_CHANNEL, broadcastAuthSync } from "../../auth/sessionClient.js";
 import { API_ENDPOINTS, SUCCESS_MESSAGES } from "../../constants/constants.js";
-function Login() {
+function Login({ onClose }) {
   const {
     apiBaseUrl,
     setTokens,
@@ -181,7 +181,13 @@ function Login() {
     return <PasswordSetup userId={passwordSetupData.userId} otp={passwordSetupData.otp} onComplete={handlePasswordSetupComplete} onCancel={returnToSignIn} />;
   }
   const locked = isLoading || showForgotPasswordModal;
-  return <div className="cz-auth"><section className="cz-auth-content"><div className="cz-auth-theme"><ThemeSwitch /></div><div className="cz-auth-form"><a href="/" className="cz-brand cz-auth-brand"><img className="cz-brand-mark" src="/campuszen-logo.png" alt="" /><span className="cz-brand-name">CampusZen</span></a><h1 className="cz-auth-title">Sign in</h1><form onSubmit={handleSubmit} className={styles.loginForm}>
+  return <DialogLayer onClose={onClose} busy={locked} className="zen-login-layer">
+    <div className="cz-auth zen-login" role="dialog" aria-modal="true" aria-labelledby="login-title" tabIndex={-1}>
+      <section className="cz-auth-content">
+        <div className="cz-auth-form">
+          <button type="button" className="zen-dismiss" disabled={locked} aria-label="Close sign in" onClick={onClose}>×</button>
+          <h2 className="cz-auth-title" id="login-title">Sign in to CampusZen</h2>
+          <form onSubmit={handleSubmit} className={styles.loginForm}>
               <FieldGroup className={`${styles.formGroup} ${styles.loginCred} ${errors.email ? styles.hasError : ''}`}>
                 <label htmlFor="email">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -190,7 +196,7 @@ function Login() {
                   </svg>
                   Email Address
                 </label>
-                <input disabled={locked} type="email" id="email" name="email" value={formData.email} onChange={handleChange} placeholder="student@university.edu" autoComplete="email" />
+                <input disabled={locked} type="email" id="email" autoFocus name="email" value={formData.email} onChange={handleChange} placeholder="student@university.edu" autoComplete="email" />
                 {errors.email && <span className={styles.errorMessage}>{errors.email}</span>}
               </FieldGroup>
 
@@ -249,6 +255,6 @@ function Login() {
                       <polyline points="12 5 19 12 12 19" />
                     </svg>
               </ActionButton>
-            </form><p className="cz-auth-help">Need an account? Contact your institution administrator.</p></div></section><InputModal isOpen={showForgotPasswordModal} onClose={() => setShowForgotPasswordModal(false)} onConfirm={handleForgotPassword} title="Reset your password" label="Email address" placeholder="you@university.edu" initialValue={formData.email} confirmText="Send reset link" type="email" /></div>;
+            </form><p className="cz-auth-help">Need an account? Contact your institution administrator.</p></div></section></div><InputModal isOpen={showForgotPasswordModal} onClose={() => setShowForgotPasswordModal(false)} onConfirm={handleForgotPassword} title="Reset your password" label="Email address" placeholder="you@university.edu" initialValue={formData.email} confirmText="Send reset link" type="email" /></DialogLayer>;
 }
 export default Login;

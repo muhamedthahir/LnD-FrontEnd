@@ -16,3 +16,5 @@
 @import './design/foundations.css';
 @import './design/controls.css';
 @import './design/people.css';
+
+@import './public/welcome.css';
