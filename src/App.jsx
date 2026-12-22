@@ -1,11 +1,14 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
-import { lazy, Suspense } from 'react'
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { lazy, Suspense, useState, useEffect } from 'react'
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { ApiProvider } from './contexts/ApiContext'
 import Layout from './components/Layout/Layout'
 import SecureLayout from './components/SecureLayout/SecureLayout'
+import { updateMetadata } from './public/metadata'
+import Welcome from './public/Welcome'
+import { courses } from './public/catalog'
 import Login from './features/Login/Login'
 import ResetPassword from './features/ResetPassword/ResetPassword'
 import { hasPersistedSession } from './auth/sessionClient'
@@ -61,8 +64,24 @@ const TestCaseManager = lazy(() => import('./features/admin/Questions/TestCaseMa
 const Playground = lazy(() => import('./features/Playground/Playground'))
 const PersonalDetails = lazy(() => import('./features/PersonalDetails/PersonalDetails'))
 
-function RootEntry() {
-  return <Navigate to={hasPersistedSession() ? '/dashboard' : '/login'} replace />
+function PublicPage({ course, login = false }) {
+  const navigate = useNavigate()
+  const [showLogin, setShowLogin] = useState(login)
+  const signedIn = hasPersistedSession()
+  useEffect(() => {
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
+  }, [])
+  if (!course && signedIn) return <Navigate to="/dashboard" replace />
+  return <>
+    <Welcome course={course} signedIn={signedIn} onSignIn={event => {
+      event.preventDefault()
+      setShowLogin(true)
+    }} />
+    {showLogin && <Login onClose={() => {
+      if (login) navigate('/', { replace: true })
+      else setShowLogin(false)
+    }} />}
+  </>
 }
 
 function PageLoader() {
@@ -74,6 +93,9 @@ function PageLoader() {
 }
 
 function App() {
+  const { pathname } = useLocation()
+  useEffect(() => updateMetadata(pathname), [pathname])
+
   return (
     <ApiProvider>
       <ThemeProvider>
@@ -92,8 +114,9 @@ function App() {
       />
       <Suspense fallback={<PageLoader />}>
       <Routes>
-        <Route path="/" element={<RootEntry />} />
-        <Route path="/login" element={<Login />} />
+        <Route path="/" element={<PublicPage />} />
+        <Route path="/login" element={<PublicPage key="login" login />} />
+        {courses.map(course => <Route key={course.slug} path={course.path} element={<PublicPage course={course} />} />)}
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/codeeditor" element={<CodeEditorLayout />} />
         <Route path="/playground" element={<Playground />} />
