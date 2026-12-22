@@ -3,8 +3,6 @@
 import { createRoot } from 'react-dom/client'
 import { Component } from 'react'
 import { MemoryRouter, useNavigate, useLocation } from 'react-router-dom'
-import { Provider } from 'react-redux'
-import store from '../../src/store'
 import App from '../../src/App.jsx'
 import '../../src/index.css'
 import * as d from '../ui-mock/mockData.js'
@@ -310,10 +308,8 @@ window.__audit = () => {
 }
 
 createRoot(document.getElementById('root')).render(
-  <Provider store={store}>
-    <MemoryRouter initialEntries={[route]} future={{ v7_relativeSplatPath: true, v7_startTransition: true }}>
-      <NavBridge />
-      <Guard><App /></Guard>
-    </MemoryRouter>
-  </Provider>
+  <MemoryRouter initialEntries={[route]} future={{ v7_relativeSplatPath: true, v7_startTransition: true }}>
+    <NavBridge />
+    <Guard><App /></Guard>
+  </MemoryRouter>
 )

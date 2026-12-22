@@ -1,0 +1,778 @@
+[
+  {
+    "route": "/admin/users",
+    "state": "bulk reset",
+    "width": 390,
+    "theme": "light",
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    },
+    "dialogs": [
+      {
+        "name": "Bulk reset passwords",
+        "overflow": false
+      }
+    ],
+    "focus": "Close bulk password reset"
+  },
+  {
+    "route": "/admin/users",
+    "state": "bulk upload",
+    "width": 390,
+    "theme": "light",
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": [
+                "p:nth-child(2)"
+              ],
+              "reasons": [
+                "Element's background color could not be determined because it partially overlaps other elements"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "dialogs": [
+      {
+        "name": "Add Users in Bulk",
+        "overflow": false
+      }
+    ],
+    "focus": "Download Excel Template"
+  },
+  {
+    "route": "/admin/users/10",
+    "state": "edit user",
+    "width": 390,
+    "theme": "light",
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    },
+    "dialogs": [
+      {
+        "name": "Edit User Details",
+        "overflow": false
+      }
+    ],
+    "focus": ""
+  },
+  {
+    "route": "/admin/users/10",
+    "state": "reset password",
+    "width": 390,
+    "theme": "light",
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    },
+    "dialogs": [
+      {
+        "name": "Reset Password",
+        "overflow": false
+      }
+    ],
+    "focus": ""
+  },
+  {
+    "route": "/admin/settings",
+    "state": "create master data",
+    "dialogName": [
+      "Add Level"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/settings",
+    "state": "edit master data",
+    "dialogName": [
+      "Edit Level"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/settings",
+    "state": "delete master data confirmation",
+    "dialogName": [
+      "Delete Level"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/institutions",
+    "state": "delete confirmation",
+    "dialogName": [
+      "Delete Institution"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/groups",
+    "state": "delete confirmation",
+    "dialogName": [
+      "Delete Group"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": [
+                "p"
+              ],
+              "reasons": [
+                "Element's background color could not be determined because it partially overlaps other elements"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "route": "/admin/questions/banks",
+    "state": "delete confirmation",
+    "dialogName": [
+      "Delete Question Bank"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": [
+                "p"
+              ],
+              "reasons": [
+                "Element's background color could not be determined because it partially overlaps other elements"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "route": "/admin/questions/list",
+    "state": "delete confirmation",
+    "dialogName": [
+      "Delete Question"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": [
+                "p"
+              ],
+              "reasons": [
+                "Element's background color could not be determined because it partially overlaps other elements"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "route": "/admin/courses/management",
+    "state": "delete confirmation",
+    "dialogName": [
+      "Delete Course"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": [
+                "p"
+              ],
+              "reasons": [
+                "Element's background color could not be determined because it partially overlaps other elements"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "route": "/admin/courses/management",
+    "state": "create course",
+    "dialogName": [
+      "Create New Course"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/courses/administrations",
+    "state": "delete delivery confirmation",
+    "dialogName": [
+      "Delete Course Delivery"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": [
+                "p"
+              ],
+              "reasons": [
+                "Element's background color could not be determined because it partially overlaps other elements"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "route": "/admin/courses/administrations",
+    "state": "create delivery",
+    "dialogName": [
+      "Create Administration - Page 1 of 2"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/mailer-templates",
+    "state": "template preview",
+    "dialogName": [
+      "Preview Template"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/mailer-templates",
+    "state": "delete template confirmation",
+    "dialogName": [
+      "Delete template"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/questions/list/2/testcases",
+    "state": "bulk test-case upload",
+    "dialogName": [
+      "Bulk Upload Test Cases"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/questions/list/create",
+    "state": "bulk MCQ upload",
+    "dialogName": [
+      "Bulk Upload MCQ Questions"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": [
+                ".bulk-upload-info > p:nth-child(1)"
+              ],
+              "reasons": [
+                "Element's background color could not be determined because it partially overlaps other elements"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "route": "/admin/questions/list/create",
+    "state": "bulk programming upload",
+    "dialogName": [
+      "Bulk Upload Programming Questions"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 2,
+          "nodes": [
+            {
+              "target": [
+                ".bulk-upload-info > p:nth-child(1)"
+              ],
+              "reasons": [
+                "Element's background color could not be determined because it partially overlaps other elements"
+              ]
+            },
+            {
+              "target": [
+                ".bulk-upload-info > p:nth-child(2)"
+              ],
+              "reasons": [
+                "Element's background color could not be determined because it partially overlaps other elements"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "route": "/admin/courses/management/1/edit",
+    "state": "add lesson",
+    "dialogName": [
+      "Add Lesson"
+    ],
+    "overflow": false,
+    "theme": "light",
+    "width": 1280,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/settings",
+    "state": "create master data",
+    "dialogName": [
+      "Add Level"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/settings",
+    "state": "edit master data",
+    "dialogName": [
+      "Edit Level"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/settings",
+    "state": "delete master data confirmation",
+    "dialogName": [
+      "Delete Level"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/institutions",
+    "state": "delete confirmation",
+    "dialogName": [
+      "Delete Institution"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/groups",
+    "state": "delete confirmation",
+    "dialogName": [
+      "Delete Group"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/questions/banks",
+    "state": "delete confirmation",
+    "dialogName": [
+      "Delete Question Bank"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/questions/list",
+    "state": "delete confirmation",
+    "dialogName": [
+      "Delete Question"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/courses/management",
+    "state": "create course",
+    "dialogName": [
+      "Create New Course"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/courses/management",
+    "state": "delete confirmation",
+    "dialogName": [
+      "Delete Course"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": [
+                "p"
+              ],
+              "reasons": [
+                "Element's background color could not be determined because it partially overlaps other elements"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "route": "/admin/courses/administrations",
+    "state": "create delivery",
+    "dialogName": [
+      "Create Administration - Page 1 of 2"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/courses/administrations",
+    "state": "delete delivery confirmation",
+    "dialogName": [
+      "Delete Course Delivery"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/mailer-templates",
+    "state": "template preview",
+    "dialogName": [
+      "Preview Template"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/mailer-templates",
+    "state": "delete template confirmation",
+    "dialogName": [
+      "Delete template"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/courses/management/1/edit",
+    "state": "inline add section",
+    "width": 390,
+    "theme": "dark",
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/courses/management/1/edit",
+    "state": "add lesson",
+    "dialogName": [
+      "Add Lesson"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/users",
+    "state": "bulk reset",
+    "dialogName": [
+      "Bulk reset passwords"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/users",
+    "state": "bulk upload",
+    "dialogName": [
+      "Add Users in Bulk"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": [
+                "p:nth-child(2)"
+              ],
+              "reasons": [
+                "Element's background color could not be determined because it partially overlaps other elements"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "route": "/admin/users/10",
+    "state": "edit user",
+    "dialogName": [
+      "Edit User Details"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  {
+    "route": "/admin/users/10",
+    "state": "reset password",
+    "dialogName": [
+      "Reset Password"
+    ],
+    "overflow": false,
+    "theme": "dark",
+    "width": 390,
+    "audit": {
+      "version": "4.14.0",
+      "violations": [],
+      "incomplete": []
+    }
+  }
+]

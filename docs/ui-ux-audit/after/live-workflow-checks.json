@@ -1,0 +1,40 @@
+{
+  "date": "2026-10-31",
+  "environment": "Isolated lnd_ui_qa database on loopback; real local API",
+  "group": {
+    "created": true,
+    "addedMemberCount": 1,
+    "removedMemberCount": 0,
+    "dbConfirmed": true
+  },
+  "assessment": {
+    "start": true,
+    "save": true,
+    "navigate": true,
+    "reloadResume": true,
+    "restoredSelection": true,
+    "submit": true,
+    "result": {
+      "status": "COMPLETED",
+      "total_score": "3.00",
+      "max_possible_score": "3.00",
+      "percentage_score": "100.00",
+      "passed": 1,
+      "resume_count": 1,
+      "tab_switch_count": 0
+    }
+  },
+  "limitations": [
+    "Same-window QA fallback; secure popup and OS screen-sharing permissions unverified",
+    "No remote code execution, email or cloud uploads exercised"
+  ],
+  "extendTime": {
+    "initialOverallSeconds": 3600,
+    "addedMinutes": 10,
+    "result": {
+      "time_remaining": 4200,
+      "segment_time_remaining": 3600
+    },
+    "focusRestored": true
+  }
+}

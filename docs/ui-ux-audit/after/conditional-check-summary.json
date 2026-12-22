@@ -1,0 +1,7 @@
+{
+  "checks": 40,
+  "uniqueStates": 22,
+  "violations": 0,
+  "overflows": 0,
+  "incompleteChecks": 10
+}

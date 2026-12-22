@@ -1,8 +1,6 @@
 // Real UI + real local API/database. No mocked CRUD responses.
 import {createRoot} from 'react-dom/client'
 import {MemoryRouter} from 'react-router-dom'
-import {Provider} from 'react-redux'
-import store from '../../src/store'
 import App from '../../src/App.jsx'
 import '../../src/index.css'
 const params=new URLSearchParams(location.search)
@@ -25,4 +23,4 @@ window.fetch=(input,options)=>{
  if(/\/config\.(local|dev)\.json$/.test(url.pathname))return Promise.resolve(new Response(JSON.stringify({BACKEND_URL:'http://127.0.0.1:3182'}),{headers:{'Content-Type':'application/json'}}))
  return fetchApi(input,options)
 }
-createRoot(document.getElementById('root')).render(<Provider store={store}><MemoryRouter initialEntries={[params.get('route')||'/admin/settings']} future={{v7_relativeSplatPath:true,v7_startTransition:true}}><App/></MemoryRouter></Provider>)
+createRoot(document.getElementById('root')).render(<MemoryRouter initialEntries={[params.get('route')||'/admin/settings']} future={{v7_relativeSplatPath:true,v7_startTransition:true}}><App/></MemoryRouter>)

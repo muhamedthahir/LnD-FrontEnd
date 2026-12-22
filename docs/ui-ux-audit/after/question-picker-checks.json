@@ -1,0 +1,18 @@
+{
+  "width": 390,
+  "theme": "dark",
+  "source": "real isolated API",
+  "counts": "0 coding / 3 MCQ",
+  "empty": {
+    "version": "4.14.0",
+    "violations": [],
+    "incomplete": []
+  },
+  "populated": {
+    "version": "4.14.0",
+    "violations": [],
+    "incomplete": []
+  },
+  "closedWithEscape": true,
+  "focusReturnedTo": "Add Question"
+}

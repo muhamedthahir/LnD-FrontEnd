@@ -107,6 +107,7 @@ function AssessmentTake() {
   const timerRef = useRef(null);
   const progressSaveRef = useRef(null);
   const segmentAnswersCacheRef = useRef({});
+  const gradedAnswersRef = useRef(new Map());
   const initialLoadRef = useRef(true);
   const hasFetchedRef = useRef(false);
   const navigateRef = useRef(navigate);
@@ -699,6 +700,9 @@ function AssessmentTake() {
       if (typeof code !== 'string' || !code.trim()) continue;
       const firstLang = q.allowed_languages?.[0];
       const language = answers[`${q.id}_lang`] || firstLang?.key || LANGUAGE_KEY_MAP[firstLang?.name] || 'python';
+      const key = `${mappingId}:${q.id}`;
+      const graded = gradedAnswersRef.current.get(key);
+      if (graded?.code === code && graded.language === language) continue;
       try {
         accumulateQuestionTime(q.id);
         const codeTimeMs = consumeQuestionTime(q.id);
@@ -715,6 +719,7 @@ function AssessmentTake() {
       } catch (error) {
         throw new Error('Failed to submit saved code.', {cause: error});
       }
+      gradedAnswersRef.current.set(key, { code, language });
     }
   };
   const submitAssessment = async (isAutoSubmit = false) => {
@@ -1084,6 +1089,10 @@ function AssessmentTake() {
                     })
                   }), false);
                   const data = await response.json();
+                  if (response.ok) gradedAnswersRef.current.set(`${mappingId}:${currentQuestion.id}`, {
+                    code: submissionData.code,
+                    language: submissionData.language
+                  });
                   toast.success(`Code submitted! ${data.test_cases_passed}/${data.test_cases_total} test cases passed`);
                   return {
                     success: true,
